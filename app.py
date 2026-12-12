@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import io
 import math
 import uuid
@@ -388,7 +389,7 @@ def run_inspection(
 
 
 def _configure_page() -> None:
-    """Configure Streamlit page metadata and clean dashboard spacing."""
+    """Configure Streamlit page metadata and clean enterprise application styling."""
     st.set_page_config(
         page_title="ServerRack Vision AI",
         page_icon="🖥️",
@@ -398,16 +399,260 @@ def _configure_page() -> None:
     st.markdown(
         """
         <style>
+            [data-testid="stMainBlockContainer"],
             .block-container {
-                padding-top: 2rem;
-                padding-bottom: 2.5rem;
-                max-width: 1280px;
+                padding-top: 4.25rem;
+                padding-bottom: 3rem;
+                padding-left: 2rem;
+                padding-right: 2rem;
+                max-width: 1240px;
+                box-sizing: border-box;
             }
-            .section-card {
-                border: 1px solid rgba(128, 128, 128, 0.25);
+            /* Ensure cards and columns align cleanly without clipping */
+            [data-testid="stHorizontalBlock"],
+            [data-testid="stColumn"],
+            [data-testid="stVerticalBlockBorderWrapper"] {
+                box-sizing: border-box;
+                max-width: 100%;
+            }
+            /* Hero header bar */
+            .sr-hero {
+                box-sizing: border-box;
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                align-items: center;
+                gap: 1rem;
+                padding: 1.35rem 1.5rem;
+                border-radius: 10px;
+                border: 1px solid rgba(148, 163, 184, 0.28);
+                background: linear-gradient(
+                    135deg,
+                    rgba(37, 99, 235, 0.10) 0%,
+                    rgba(15, 23, 42, 0.04) 100%
+                );
+                margin-top: 0.25rem;
+                margin-bottom: 1.35rem;
+            }
+            .sr-hero-eyebrow {
+                font-size: 0.72rem;
+                font-weight: 700;
+                letter-spacing: 0.09em;
+                text-transform: uppercase;
+                color: #60a5fa;
+                margin-bottom: 0.25rem;
+            }
+            .sr-hero-title {
+                font-size: 1.75rem;
+                font-weight: 750;
+                line-height: 1.2;
+                margin: 0 0 0.35rem 0;
+            }
+            .sr-hero-subtitle {
+                font-size: 0.92rem;
+                opacity: 0.84;
+                margin: 0;
+                max-width: 760px;
+                line-height: 1.45;
+            }
+            /* Status pills */
+            .sr-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                padding: 0.38rem 0.85rem;
+                border-radius: 999px;
+                font-size: 0.78rem;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+                border: 1px solid transparent;
+                white-space: nowrap;
+            }
+            .sr-pill-idle {
+                background: rgba(100, 116, 139, 0.14);
+                border-color: rgba(148, 163, 184, 0.32);
+            }
+            .sr-pill-ready {
+                background: rgba(37, 99, 235, 0.15);
+                border-color: rgba(59, 130, 246, 0.45);
+                color: #60a5fa;
+            }
+            .sr-pill-ok {
+                background: rgba(16, 185, 129, 0.15);
+                border-color: rgba(16, 185, 129, 0.45);
+                color: #34d399;
+            }
+            .sr-pill-warn {
+                background: rgba(245, 158, 11, 0.16);
+                border-color: rgba(245, 158, 11, 0.45);
+                color: #fbbf24;
+            }
+            .sr-pill-err {
+                background: rgba(239, 68, 68, 0.15);
+                border-color: rgba(239, 68, 68, 0.45);
+                color: #f87171;
+            }
+            /* Section headings */
+            .sr-section-heading {
+                display: flex;
+                align-items: center;
+                gap: 0.6rem;
+                margin: 0.5rem 0 0.75rem 0;
+            }
+            .sr-step-tag {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0.18rem 0.55rem;
+                border-radius: 6px;
+                font-size: 0.72rem;
+                font-weight: 700;
+                letter-spacing: 0.05em;
+                background: rgba(59, 130, 246, 0.14);
+                color: #60a5fa;
+                border: 1px solid rgba(59, 130, 246, 0.30);
+            }
+            .sr-section-title {
+                font-size: 1.2rem;
+                font-weight: 700;
+                margin: 0;
+            }
+            /* File metadata chips */
+            .sr-meta-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+                margin-top: 0.25rem;
+                margin-bottom: 0.45rem;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .sr-meta-chip {
+                font-size: 0.75rem;
+                padding: 0.16rem 0.5rem;
+                border-radius: 6px;
+                background: rgba(148, 163, 184, 0.12);
+                border: 1px solid rgba(148, 163, 184, 0.24);
+            }
+            /* Subtle inner placeholder inside bordered st.container */
+            .sr-empty-box {
+                box-sizing: border-box;
+                width: 100%;
                 border-radius: 8px;
-                padding: 1rem 1.25rem;
-                margin-bottom: 1rem;
+                padding: 1.15rem 1rem;
+                text-align: center;
+                font-size: 0.88rem;
+                opacity: 0.78;
+                background: rgba(148, 163, 184, 0.07);
+            }
+            /* Static sidebar application shell */
+            .sr-brand-box {
+                box-sizing: border-box;
+                width: 100%;
+                padding: 0.75rem 0.85rem;
+                border-radius: 10px;
+                border: 1px solid rgba(148, 163, 184, 0.22);
+                background: rgba(37, 99, 235, 0.08);
+                margin-bottom: 0.85rem;
+            }
+            .sr-brand-title {
+                font-size: 1.02rem;
+                font-weight: 750;
+                margin: 0;
+            }
+            .sr-brand-sub {
+                font-size: 0.76rem;
+                opacity: 0.78;
+                margin-top: 0.15rem;
+            }
+            .sr-sidebar-label {
+                font-size: 0.71rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                opacity: 0.65;
+                margin: 0.75rem 0 0.4rem 0;
+            }
+            .sr-sidebar-card {
+                box-sizing: border-box;
+                width: 100%;
+                padding: 0.65rem 0.85rem;
+                border-radius: 9px;
+                border: 1px solid rgba(148, 163, 184, 0.22);
+                background: rgba(148, 163, 184, 0.06);
+                margin-bottom: 0.85rem;
+            }
+            .sr-sidebar-item {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.82rem;
+                padding: 0.22rem 0;
+            }
+            .sr-nav-list {
+                display: flex;
+                flex-direction: column;
+                gap: 0.35rem;
+                margin-bottom: 0.85rem;
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .sr-nav-item {
+                box-sizing: border-box;
+                width: 100%;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0.48rem 0.68rem;
+                border-radius: 8px;
+                border: 1px solid rgba(148, 163, 184, 0.18);
+                background: rgba(148, 163, 184, 0.05);
+                font-size: 0.82rem;
+                font-weight: 500;
+                user-select: none;
+            }
+            .sr-nav-item-active {
+                border-color: rgba(59, 130, 246, 0.42);
+                background: rgba(37, 99, 235, 0.12);
+            }
+            .sr-nav-item-done {
+                border-color: rgba(16, 185, 129, 0.34);
+                background: rgba(16, 185, 129, 0.08);
+            }
+            .sr-nav-left {
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+            .sr-nav-num {
+                font-size: 0.7rem;
+                font-weight: 700;
+                padding: 0.1rem 0.38rem;
+                border-radius: 4px;
+                background: rgba(148, 163, 184, 0.16);
+                opacity: 0.9;
+            }
+            .sr-nav-state {
+                font-size: 0.7rem;
+                font-weight: 600;
+                opacity: 0.8;
+            }
+            [data-testid="stImage"] img {
+                border-radius: 8px;
+                border: 1px solid rgba(148, 163, 184, 0.22);
+            }
+            [data-testid="stMetric"] {
+                padding: 0.25rem 0.15rem;
+            }
+            [data-testid="stMetricLabel"] {
+                font-size: 0.82rem;
+                font-weight: 600;
+                opacity: 0.82;
+            }
+            [data-testid="stMetricValue"] {
+                font-size: 1.55rem;
+                font-weight: 700;
             }
         </style>
         """,
@@ -415,87 +660,222 @@ def _configure_page() -> None:
     )
 
 
-def _render_sidebar() -> None:
-    """Render simple technician-friendly navigation and workflow guide."""
+def _render_section_heading(anchor_id: str, step_label: str, title: str) -> None:
+    """Render a consistent numbered section heading with an anchor link."""
+    safe_anchor = html.escape(anchor_id, quote=True)
+    safe_step = html.escape(step_label)
+    safe_title = html.escape(title)
+    st.markdown(
+        f'<a id="{safe_anchor}"></a>'
+        f'<div class="sr-section-heading">'
+        f'<span class="sr-step-tag">{safe_step}</span>'
+        f'<h2 class="sr-section-title">{safe_title}</h2>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _render_file_meta_chips(record: UploadedImageRecord) -> None:
+    """Render compact metadata chips for a validated uploaded image."""
+    safe_name = html.escape(record.filename)
+    safe_fmt = html.escape(record.image_format)
+    st.markdown(
+        f'<div class="sr-meta-row">'
+        f'<span class="sr-meta-chip"><strong>File:</strong> {safe_name}</span>'
+        f'<span class="sr-meta-chip"><strong>Format:</strong> {safe_fmt}</span>'
+        f'<span class="sr-meta-chip"><strong>Size:</strong> {record.width} &times; {record.height} px</span>'
+        f'<span class="sr-meta-chip">{record.size_kb:.1f} KB</span>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _get_header_badge_info(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> tuple[str, str]:
+    """Return CSS class and label for the top workflow status pill."""
+    status = st.session_state.get("inspection_status", "idle")
+    parsed: Optional[ParsedDetectionResult] = st.session_state.get("parsed_inspection_result")
+    if status == "completed" and parsed is not None and parsed.success:
+        status_text = (parsed.status or "COMPLETED").upper()
+        if status_text == "NORMAL":
+            return "sr-pill-ok", "Inspection Complete · NORMAL"
+        if status_text == "REVIEW REQUIRED":
+            return "sr-pill-warn", "Inspection Complete · REVIEW REQUIRED"
+        if status_text == "HIGH ANOMALY":
+            return "sr-pill-err", "Inspection Complete · HIGH ANOMALY"
+        return "sr-pill-ok", "Inspection Complete"
+    if status == "failed":
+        return "sr-pill-err", "Inspection Failed"
+    if ref_record is not None and insp_record is not None:
+        return "sr-pill-ready", "Images Ready · Start Inspection"
+    return "sr-pill-idle", "Awaiting Rack Images"
+
+
+def _render_sidebar(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render a static, application-style left sidebar with live pipeline progress."""
+    status = st.session_state.get("inspection_status", "idle")
+    both_ready = ref_record is not None and insp_record is not None
+    completed = status == "completed"
+    failed = status == "failed"
+
+    ref_badge = "Loaded" if ref_record is not None else "Pending"
+    insp_badge = "Loaded" if insp_record is not None else "Pending"
+    run_badge = {
+        "completed": "Completed",
+        "failed": "Failed",
+        "running": "Running",
+    }.get(status, "Idle")
+
+    pipeline_steps = [
+        ("01", "Image Upload", "Done" if both_ready else "Active", "done" if both_ready else "active"),
+        ("02", "Image Preview", "Done" if both_ready else "Waiting", "done" if both_ready else "idle"),
+        (
+            "03",
+            "Inspection Control",
+            "Done" if completed else ("Ready" if both_ready else "Locked"),
+            "done" if completed else ("active" if both_ready else "idle"),
+        ),
+        (
+            "04",
+            "Processing Status",
+            "Done" if completed else ("Error" if failed else "Idle"),
+            "done" if completed else "idle",
+        ),
+        ("05", "Analysis Results", "Ready" if completed else "Pending", "done" if completed else "idle"),
+        ("06", "Report Export", "Ready" if completed else "Locked", "done" if completed else "idle"),
+    ]
+
+    nav_rows_html = []
+    for num, label, state_text, state_kind in pipeline_steps:
+        cls = "sr-nav-item"
+        if state_kind == "done":
+            cls += " sr-nav-item-done"
+        elif state_kind == "active":
+            cls += " sr-nav-item-active"
+        nav_rows_html.append(
+            f'<div class="{cls}">'
+            f'<span class="sr-nav-left"><span class="sr-nav-num">{html.escape(num)}</span>'
+            f'<span>{html.escape(label)}</span></span>'
+            f'<span class="sr-nav-state">{html.escape(state_text)}</span>'
+            f"</div>"
+        )
+
     with st.sidebar:
-        st.header("Navigation")
         st.markdown(
             """
-            - [1. Upload Images](#upload-images)
-            - [2. Image Preview](#image-preview)
-            - [3. Inspection Controls](#inspection-controls)
-            - [4. Processing Status](#processing-status)
-            - [5. Analysis Results](#analysis-results)
-            - [6. Report Download](#report-download)
-            """
+            <div class="sr-brand-box">
+                <div class="sr-brand-title">ServerRack Vision AI</div>
+                <div class="sr-brand-sub">Data Centre Inspection Console</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-        st.divider()
-        st.subheader("Workflow Guide")
+
+        st.markdown('<div class="sr-sidebar-label">Session Status</div>', unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div class="sr-sidebar-card">
+                <div class="sr-sidebar-item"><span>Reference Image</span><strong>{html.escape(ref_badge)}</strong></div>
+                <div class="sr-sidebar-item"><span>Inspection Image</span><strong>{html.escape(insp_badge)}</strong></div>
+                <div class="sr-sidebar-item"><span>Analysis Run</span><strong>{html.escape(run_badge)}</strong></div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown('<div class="sr-sidebar-label">Inspection Pipeline</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="sr-nav-list">{"".join(nav_rows_html)}</div>',
+            unsafe_allow_html=True,
+        )
+
+        st.markdown('<div class="sr-sidebar-label">Operator Guide</div>', unsafe_allow_html=True)
         st.caption(
-            "1. Upload a baseline Reference image and a current Inspection image.\n\n"
-            "2. Verify both previews before running analysis.\n\n"
-            "3. Click **Start Inspection** to detect visual anomalies.\n\n"
-            "4. Review metrics, visual outputs, and download the inspection report."
+            "1. Upload Reference & Inspection rack images (PNG, JPG, JPEG).\n\n"
+            "2. Verify both previews match the target rack.\n\n"
+            "3. Click **Start Inspection** to run analysis.\n\n"
+            "4. Review anomaly metrics and export CSV/JSON reports."
         )
 
 
-def _render_header() -> None:
-    """Render application title and concise description."""
-    st.title("ServerRack Vision AI")
+def _render_header(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render styled application hero header and live status badge."""
+    pill_class, pill_text = _get_header_badge_info(ref_record, insp_record)
     st.markdown(
-        "Automated visual inspection dashboard for data centre technicians. "
-        "Compare a known-good **Reference** server rack image against a current "
-        "**Inspection** image to detect visual changes, review anomaly metrics, "
-        "and export structured inspection reports."
+        f"""
+        <div class="sr-hero">
+            <div>
+                <div class="sr-hero-eyebrow">Data Centre Operations &middot; Visual Inspection</div>
+                <h1 class="sr-hero-title">ServerRack Vision AI</h1>
+                <p class="sr-hero-subtitle">
+                    Compare a baseline <strong>Reference</strong> server rack image against a current
+                    <strong>Inspection</strong> image to localize visual changes, review SSIM &amp; anomaly
+                    metrics, and export structured inspection reports.
+                </p>
+            </div>
+            <div>
+                <span class="sr-pill {pill_class}">{html.escape(pill_text)}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    st.divider()
 
 
 def _render_upload_slot_status(slot: str, label: str) -> None:
-    """Display filename, metadata, or validation error for an upload slot."""
+    """Display filename, metadata chips, or validation error for an upload slot."""
     record: Optional[UploadedImageRecord] = st.session_state.get(f"{slot}_image_record")
     error_msg: Optional[str] = st.session_state.get(f"{slot}_upload_error")
 
     if error_msg:
         st.error(error_msg)
     elif record is not None:
-        st.success(
-            f"**{label} ready:** `{record.filename}` "
-            f"({record.image_format}, {record.width} × {record.height} px, {record.size_kb:.1f} KB)"
-        )
+        _render_file_meta_chips(record)
+        st.success(f"{label} validated: `{record.filename}`")
     else:
         st.caption(f"No {label.lower()} uploaded yet. Accepted formats: PNG, JPG, JPEG.")
 
 
 def _render_upload_section() -> tuple[Optional[UploadedImageRecord], Optional[UploadedImageRecord]]:
-    """Render Reference and Inspection image upload sections and validate uploads."""
-    st.markdown('<a id="upload-images"></a>', unsafe_allow_html=True)
-    st.header("1. Image Upload")
-    col_ref, col_insp = st.columns(2, gap="large")
+    """Render Reference and Inspection image upload cards side by side."""
+    _render_section_heading("upload-images", "STEP 01", "Image Upload")
+    col_ref, col_insp = st.columns(2, gap="medium")
 
     with col_ref:
-        st.subheader("Reference Image Upload")
-        st.caption("Upload a baseline server rack image in normal operating condition.")
-        ref_file = st.file_uploader(
-            "Reference Server Rack Image",
-            type=["png", "jpg", "jpeg"],
-            key="reference_image_uploader",
-            help="Supported formats: PNG, JPG, JPEG.",
-        )
-        _sync_uploaded_slot(_REF_SLOT, ref_file)
-        _render_upload_slot_status(_REF_SLOT, "Reference image")
+        with st.container(border=True):
+            st.markdown("#### Reference Image Upload")
+            st.caption("Baseline server rack image captured in normal operating condition.")
+            ref_file = st.file_uploader(
+                "Reference Server Rack Image",
+                type=["png", "jpg", "jpeg"],
+                key="reference_image_uploader",
+                label_visibility="collapsed",
+                help="Supported formats: PNG, JPG, JPEG.",
+            )
+            _sync_uploaded_slot(_REF_SLOT, ref_file)
+            _render_upload_slot_status(_REF_SLOT, "Reference image")
 
     with col_insp:
-        st.subheader("Inspection Image Upload")
-        st.caption("Upload the current server rack image to inspect for visual anomalies.")
-        insp_file = st.file_uploader(
-            "Inspection Server Rack Image",
-            type=["png", "jpg", "jpeg"],
-            key="inspection_image_uploader",
-            help="Supported formats: PNG, JPG, JPEG.",
-        )
-        _sync_uploaded_slot(_INSP_SLOT, insp_file)
-        _render_upload_slot_status(_INSP_SLOT, "Inspection image")
+        with st.container(border=True):
+            st.markdown("#### Inspection Image Upload")
+            st.caption("Current server rack image to inspect against the reference baseline.")
+            insp_file = st.file_uploader(
+                "Inspection Server Rack Image",
+                type=["png", "jpg", "jpeg"],
+                key="inspection_image_uploader",
+                label_visibility="collapsed",
+                help="Supported formats: PNG, JPG, JPEG.",
+            )
+            _sync_uploaded_slot(_INSP_SLOT, insp_file)
+            _render_upload_slot_status(_INSP_SLOT, "Inspection image")
 
     return (
         st.session_state.get(f"{_REF_SLOT}_image_record"),
@@ -508,27 +888,28 @@ def _render_single_preview(
     record: Optional[UploadedImageRecord],
     empty_message: str,
 ) -> None:
-    """Render one image preview card while preserving aspect ratio and handling errors."""
-    st.subheader(title)
-    if record is None:
-        st.info(empty_message)
-        return
+    """Render one bordered image preview card preserving aspect ratio and error safety."""
+    with st.container(border=True):
+        st.markdown(f"#### {title}")
+        if record is None:
+            st.markdown(
+                f'<div class="sr-empty-box">{html.escape(empty_message)}</div>',
+                unsafe_allow_html=True,
+            )
+            return
 
-    st.caption(
-        f"**Filename:** `{record.filename}` — "
-        f"{record.width} × {record.height} px ({record.image_format})"
-    )
-    try:
-        preview_img = load_preview_image(record)
-        st.image(
-            preview_img,
-            caption=f"{record.filename} ({record.width} × {record.height} px)",
-            use_container_width=True,
-        )
-    except ImagePreviewError as exc:
-        st.error(str(exc))
-    except Exception as exc:  # pragma: no cover - defensive UI boundary
-        st.error(f"Unexpected error previewing '{record.filename}': {exc}")
+        _render_file_meta_chips(record)
+        try:
+            preview_img = load_preview_image(record)
+            st.image(
+                preview_img,
+                caption=f"{record.filename} ({record.width} × {record.height} px)",
+                use_container_width=True,
+            )
+        except ImagePreviewError as exc:
+            st.error(str(exc))
+        except Exception as exc:  # pragma: no cover - defensive UI boundary
+            st.error(f"Unexpected error previewing '{record.filename}': {exc}")
 
 
 def _render_preview_section(
@@ -536,9 +917,8 @@ def _render_preview_section(
     insp_record: Optional[UploadedImageRecord],
 ) -> None:
     """Render side-by-side previews of the uploaded Reference and Inspection images."""
-    st.markdown('<a id="image-preview"></a>', unsafe_allow_html=True)
-    st.header("2. Image Preview")
-    col_ref, col_insp = st.columns(2, gap="large")
+    _render_section_heading("image-preview", "STEP 02", "Image Preview")
+    col_ref, col_insp = st.columns(2, gap="medium")
     with col_ref:
         _render_single_preview(
             title="Reference Server Rack",
@@ -574,29 +954,30 @@ def _render_inspection_controls(
     ref_record: Optional[UploadedImageRecord],
     insp_record: Optional[UploadedImageRecord],
 ) -> bool:
-    """Render the Start Inspection button and block inspection if inputs are incomplete."""
-    st.markdown('<a id="inspection-controls"></a>', unsafe_allow_html=True)
-    st.header("3. Start Inspection")
+    """Render the Start Inspection button inside a structured operations bar."""
+    _render_section_heading("inspection-controls", "STEP 03", "Start Inspection")
 
     missing_msg = _get_missing_upload_message(ref_record, insp_record)
     ready_for_inspection = missing_msg is None
 
-    col_btn, col_hint = st.columns([1, 3], vertical_alignment="center")
-    with col_btn:
-        clicked = st.button(
-            "Start Inspection",
-            type="primary",
-            disabled=not ready_for_inspection,
-            use_container_width=True,
-            key="start_inspection_button",
-        )
-    with col_hint:
-        if ready_for_inspection:
-            st.caption(
-                f"Ready to inspect `{insp_record.filename}` against `{ref_record.filename}`."
+    with st.container(border=True):
+        col_btn, col_hint = st.columns([1, 3], vertical_alignment="center", gap="medium")
+        with col_btn:
+            clicked = st.button(
+                "Start Inspection",
+                type="primary",
+                disabled=not ready_for_inspection,
+                use_container_width=True,
+                key="start_inspection_button",
             )
-        else:
-            st.warning(missing_msg)
+        with col_hint:
+            if ready_for_inspection:
+                st.markdown(
+                    f"**Ready for analysis:** `{insp_record.filename}` "
+                    f"will be aligned and compared against `{ref_record.filename}`."
+                )
+            else:
+                st.warning(missing_msg)
 
     return bool(clicked and ready_for_inspection)
 
@@ -628,33 +1009,33 @@ def _execute_inspection_flow(
 def _render_processing_status_section(
     ready_for_inspection: bool,
 ) -> None:
-    """Render the Processing Status section reflecting current execution state."""
-    st.markdown('<a id="processing-status"></a>', unsafe_allow_html=True)
-    st.header("4. Processing Status")
+    """Render the Processing Status card reflecting current execution state."""
+    _render_section_heading("processing-status", "STEP 04", "Processing Status")
 
     status = st.session_state.get("inspection_status", "idle")
     metadata = st.session_state.get("inspection_metadata") or {}
     result = st.session_state.get("inspection_result")
     error_msg = st.session_state.get("inspection_error")
 
-    if status == "completed" and isinstance(result, dict):
-        inspection_id = metadata.get("inspection_id", "N/A")
-        timestamp = metadata.get("timestamp", "N/A")
-        st.success(
-            f"Inspection completed successfully — **ID:** `{inspection_id}` | "
-            f"**Timestamp (UTC):** `{timestamp}`"
-        )
-        for warning_text in result.get("warnings") or []:
-            st.warning(warning_text)
-    elif status == "failed":
-        st.error(f"Inspection failed: {error_msg or 'Unknown error.'}")
-        if isinstance(result, dict):
+    with st.container(border=True):
+        if status == "completed" and isinstance(result, dict):
+            inspection_id = metadata.get("inspection_id", "N/A")
+            timestamp = metadata.get("timestamp", "N/A")
+            st.success(
+                f"Inspection completed successfully — **ID:** `{inspection_id}` | "
+                f"**Timestamp (UTC):** `{timestamp}`"
+            )
             for warning_text in result.get("warnings") or []:
                 st.warning(warning_text)
-    elif not ready_for_inspection:
-        st.info("Waiting for valid Reference and Inspection images.")
-    else:
-        st.info("Ready — Click **Start Inspection** to run anomaly detection.")
+        elif status == "failed":
+            st.error(f"Inspection failed: {error_msg or 'Unknown error.'}")
+            if isinstance(result, dict):
+                for warning_text in result.get("warnings") or []:
+                    st.warning(warning_text)
+        elif not ready_for_inspection:
+            st.info("Waiting for valid Reference and Inspection images.")
+        else:
+            st.info("Ready — Click **Start Inspection** to run anomaly detection.")
 
 
 def prepare_display_image(
@@ -709,24 +1090,25 @@ def _render_visualization_card(
     is_bgr: bool = False,
     is_pil_record: bool = False,
 ) -> None:
-    """Render one visualization panel with clear heading, aspect ratio, and error safety."""
-    st.subheader(title)
-    if is_pil_record:
-        if image_data is None:
-            st.warning(f"{title} is not available.")
+    """Render one framed visualization panel with clear heading, aspect ratio, and error safety."""
+    with st.container(border=True):
+        st.markdown(f"**{title}**")
+        if is_pil_record:
+            if image_data is None:
+                st.warning(f"{title} is not available.")
+                return
+            try:
+                pil_img = load_preview_image(image_data)
+                st.image(pil_img, caption=caption, use_container_width=True)
+            except Exception as exc:
+                st.warning(f"Unable to display {title}: {exc}")
             return
-        try:
-            pil_img = load_preview_image(image_data)
-            st.image(pil_img, caption=caption, use_container_width=True)
-        except Exception as exc:
-            st.warning(f"Unable to display {title}: {exc}")
-        return
 
-    display_arr = prepare_display_image(image_data, is_bgr=is_bgr)
-    if display_arr is None:
-        st.warning(f"{title} output is missing or unavailable.")
-        return
-    st.image(display_arr, caption=caption, clamp=True, use_container_width=True)
+        display_arr = prepare_display_image(image_data, is_bgr=is_bgr)
+        if display_arr is None:
+            st.warning(f"{title} output is missing or unavailable.")
+            return
+        st.image(display_arr, caption=caption, clamp=True, use_container_width=True)
 
 
 def _render_visualizations_section(
@@ -735,33 +1117,84 @@ def _render_visualizations_section(
     insp_record: Optional[UploadedImageRecord],
 ) -> None:
     """Render the six required inspection images and Member 01 visualizations neatly."""
-    st.subheader("Visual Inspection Outputs")
+    head_c1, head_c2 = st.columns([2, 1], vertical_alignment="center")
+    with head_c1:
+        st.subheader("Visual Inspection Outputs")
+    with head_c2:
+        view_mode = st.radio(
+            "Gallery Layout",
+            options=["Grid View (All 6)", "Tabbed View"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="visual_gallery_layout",
+        )
 
-    row1_c1, row1_c2 = st.columns(2, gap="large")
+    ref_caption = f"Reference: {ref_record.filename}" if ref_record is not None else "Reference Image"
+    insp_caption = (
+        f"Inspection: {insp_record.filename}" if insp_record is not None else "Inspection Image"
+    )
+
+    if view_mode == "Tabbed View":
+        tab_inputs, tab_diff, tab_mask = st.tabs(
+            ["1–2 · Input Pair", "3–4 · Difference & Heatmap", "5–6 · Mask & Highlights"]
+        )
+        with tab_inputs:
+            c1, c2 = st.columns(2, gap="medium")
+            with c1:
+                _render_visualization_card("1. Reference Image", ref_caption, ref_record, is_pil_record=True)
+            with c2:
+                _render_visualization_card("2. Inspection Image", insp_caption, insp_record, is_pil_record=True)
+        with tab_diff:
+            c1, c2 = st.columns(2, gap="medium")
+            with c1:
+                _render_visualization_card(
+                    "3. Difference Image",
+                    "Grayscale pixel-level absolute difference map",
+                    parsed.difference_image,
+                    is_bgr=False,
+                )
+            with c2:
+                _render_visualization_card(
+                    "4. Anomaly Heatmap",
+                    "Combined SSIM + pixel difference anomaly heatmap",
+                    parsed.anomaly_heatmap,
+                    is_bgr=True,
+                )
+        with tab_mask:
+            c1, c2 = st.columns(2, gap="medium")
+            with c1:
+                _render_visualization_card(
+                    "5. Binary Anomaly Mask",
+                    "Thresholded and cleaned binary anomaly mask",
+                    parsed.anomaly_mask,
+                    is_bgr=False,
+                )
+            with c2:
+                _render_visualization_card(
+                    "6. Highlighted Suspicious Regions",
+                    "Inspection frame with localized suspicious region bounding boxes",
+                    parsed.highlighted_image,
+                    is_bgr=True,
+                )
+        return
+
+    row1_c1, row1_c2 = st.columns(2, gap="medium")
     with row1_c1:
         _render_visualization_card(
             title="1. Reference Image",
-            caption=(
-                f"Reference: {ref_record.filename}"
-                if ref_record is not None
-                else "Reference Image"
-            ),
+            caption=ref_caption,
             image_data=ref_record,
             is_pil_record=True,
         )
     with row1_c2:
         _render_visualization_card(
             title="2. Inspection Image",
-            caption=(
-                f"Inspection: {insp_record.filename}"
-                if insp_record is not None
-                else "Inspection Image"
-            ),
+            caption=insp_caption,
             image_data=insp_record,
             is_pil_record=True,
         )
 
-    row2_c1, row2_c2 = st.columns(2, gap="large")
+    row2_c1, row2_c2 = st.columns(2, gap="medium")
     with row2_c1:
         _render_visualization_card(
             title="3. Difference Image",
@@ -777,7 +1210,7 @@ def _render_visualizations_section(
             is_bgr=True,
         )
 
-    row3_c1, row3_c2 = st.columns(2, gap="large")
+    row3_c1, row3_c2 = st.columns(2, gap="medium")
     with row3_c1:
         _render_visualization_card(
             title="5. Binary Anomaly Mask",
@@ -840,15 +1273,23 @@ def format_anomaly_metrics(parsed: ParsedDetectionResult) -> dict[str, str]:
 
 
 def _render_metrics_section(parsed: ParsedDetectionResult) -> None:
-    """Render Member 01's anomaly metrics as clear Streamlit metric cards."""
+    """Render Member 01's anomaly metrics inside bordered KPI cards."""
     st.subheader("Inspection Metrics Summary")
     formatted = format_anomaly_metrics(parsed)
 
     c1, c2, c3, c4 = st.columns(4, gap="medium")
-    c1.metric("Anomaly Score", formatted["anomaly_score"])
-    c2.metric("SSIM Score", formatted["ssim_score"])
-    c3.metric("Suspicious Regions", formatted["suspicious_regions"])
-    c4.metric("Final Inspection Status", formatted["final_status"])
+    with c1:
+        with st.container(border=True):
+            st.metric("Anomaly Score", formatted["anomaly_score"])
+    with c2:
+        with st.container(border=True):
+            st.metric("SSIM Score", formatted["ssim_score"])
+    with c3:
+        with st.container(border=True):
+            st.metric("Suspicious Regions", formatted["suspicious_regions"])
+    with c4:
+        with st.container(border=True):
+            st.metric("Final Inspection Status", formatted["final_status"])
 
     status_upper = formatted["final_status"].upper()
     desc = formatted["status_description"]
@@ -874,8 +1315,7 @@ def _render_analysis_results_section(
     insp_record: Optional[UploadedImageRecord],
 ) -> None:
     """Render the Analysis Results section with metric cards and visual outputs."""
-    st.markdown('<a id="analysis-results"></a>', unsafe_allow_html=True)
-    st.header("5. Analysis Results")
+    _render_section_heading("analysis-results", "STEP 05", "Analysis Results")
     status = st.session_state.get("inspection_status", "idle")
     parsed: Optional[ParsedDetectionResult] = st.session_state.get(
         "parsed_inspection_result"
@@ -883,15 +1323,20 @@ def _render_analysis_results_section(
 
     if status == "completed" and parsed is not None and parsed.success:
         _render_metrics_section(parsed)
-        st.divider()
+        st.markdown("")
         _render_visualizations_section(parsed, ref_record, insp_record)
     elif status == "failed":
-        st.warning("No analysis results available because the last inspection failed.")
+        with st.container(border=True):
+            st.warning("No analysis results available because the last inspection failed.")
     else:
-        st.info(
-            "Anomaly metrics and visual outputs (difference image, anomaly heatmap, "
-            "binary mask, and highlighted suspicious regions) will appear here after inspection."
-        )
+        with st.container(border=True):
+            st.markdown(
+                '<div class="sr-empty-box">'
+                "Anomaly metrics and visual outputs (difference image, anomaly heatmap, "
+                "binary mask, and highlighted suspicious regions) will appear here after inspection."
+                "</div>",
+                unsafe_allow_html=True,
+            )
 
 
 def prepare_download_reports(
@@ -971,89 +1416,99 @@ def _render_report_download_section(
     ref_record: Optional[UploadedImageRecord],
     insp_record: Optional[UploadedImageRecord],
 ) -> None:
-    """Render CSV and JSON download buttons after a successful inspection."""
-    st.markdown('<a id="report-download"></a>', unsafe_allow_html=True)
-    st.header("6. Report Download")
+    """Render CSV and JSON download buttons inside a bordered export card."""
+    _render_section_heading("report-download", "STEP 06", "Report Download")
 
     status = st.session_state.get("inspection_status", "idle")
     raw_result = st.session_state.get("inspection_result")
     metadata = st.session_state.get("inspection_metadata")
 
-    if status != "completed" or not isinstance(raw_result, dict) or not raw_result.get("success", False):
-        col_csv, col_json = st.columns(2, gap="large")
+    with st.container(border=True):
+        if status != "completed" or not isinstance(raw_result, dict) or not raw_result.get("success", False):
+            col_csv, col_json = st.columns(2, gap="medium")
+            with col_csv:
+                st.button(
+                    "Download CSV Report",
+                    disabled=True,
+                    use_container_width=True,
+                    key="download_csv_disabled",
+                )
+            with col_json:
+                st.button(
+                    "Download JSON Report",
+                    disabled=True,
+                    use_container_width=True,
+                    key="download_json_disabled",
+                )
+            st.caption("Report downloads become available only after a successful inspection.")
+            return
+
+        reports, err = prepare_download_reports(
+            raw_result=raw_result,
+            metadata=metadata,
+            ref_record=ref_record,
+            insp_record=insp_record,
+        )
+        if err or reports is None:
+            st.error(f"Unable to prepare downloadable reports: {err or 'Unknown error.'}")
+            return
+
+        meta = metadata or {}
+        st.caption(
+            f"Export structured inspection report for **ID:** `{meta.get('inspection_id', 'N/A')}` "
+            f"| **Timestamp (UTC):** `{meta.get('timestamp', 'N/A')}`"
+        )
+        col_csv, col_json = st.columns(2, gap="medium")
         with col_csv:
-            st.button(
-                "Download CSV Report",
-                disabled=True,
+            st.download_button(
+                label="Download CSV Report",
+                data=reports.csv_bytes,
+                file_name=reports.csv_filename,
+                mime="text/csv",
+                type="primary",
                 use_container_width=True,
-                key="download_csv_disabled",
+                key="download_csv_report",
             )
+            st.caption(f"File: `{reports.csv_filename}`")
+
         with col_json:
-            st.button(
-                "Download JSON Report",
-                disabled=True,
+            st.download_button(
+                label="Download JSON Report",
+                data=reports.json_bytes,
+                file_name=reports.json_filename,
+                mime="application/json",
                 use_container_width=True,
-                key="download_json_disabled",
+                key="download_json_report",
             )
-        st.caption("Report downloads become available only after a successful inspection.")
-        return
-
-    reports, err = prepare_download_reports(
-        raw_result=raw_result,
-        metadata=metadata,
-        ref_record=ref_record,
-        insp_record=insp_record,
-    )
-    if err or reports is None:
-        st.error(f"Unable to prepare downloadable reports: {err or 'Unknown error.'}")
-        return
-
-    col_csv, col_json = st.columns(2, gap="large")
-    with col_csv:
-        st.download_button(
-            label="Download CSV Report",
-            data=reports.csv_bytes,
-            file_name=reports.csv_filename,
-            mime="text/csv",
-            type="primary",
-            use_container_width=True,
-            key="download_csv_report",
-        )
-        st.caption(f"File: `{reports.csv_filename}`")
-
-    with col_json:
-        st.download_button(
-            label="Download JSON Report",
-            data=reports.json_bytes,
-            file_name=reports.json_filename,
-            mime="application/json",
-            use_container_width=True,
-            key="download_json_report",
-        )
-        st.caption(f"File: `{reports.json_filename}`")
+            st.caption(f"File: `{reports.json_filename}`")
 
 
 def main() -> None:
     """Entry point for the ServerRack Vision AI dashboard."""
     _configure_page()
     _init_upload_session_state()
-    _render_sidebar()
-    _render_header()
+
+    header_slot = st.empty()
 
     ref_record, insp_record = _render_upload_section()
-    st.divider()
+    st.markdown("")
     _render_preview_section(ref_record, insp_record)
-    st.divider()
+    st.markdown("")
     inspection_triggered = _render_inspection_controls(ref_record, insp_record)
     if inspection_triggered:
         _execute_inspection_flow(ref_record, insp_record)
-    st.divider()
+
+    with header_slot:
+        _render_header(ref_record, insp_record)
+    _render_sidebar(ref_record, insp_record)
+
+    st.markdown("")
     _render_processing_status_section(
         ready_for_inspection=(ref_record is not None and insp_record is not None),
     )
-    st.divider()
+    st.markdown("")
     _render_analysis_results_section(ref_record, insp_record)
-    st.divider()
+    st.markdown("")
     _render_report_download_section(ref_record, insp_record)
 
 
