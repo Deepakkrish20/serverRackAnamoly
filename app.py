@@ -1,285 +1,1060 @@
-"""Streamlit dashboard for ServerRack Vision AI (Phase 02 Demonstration)."""
+"""ServerRack Vision AI — Streamlit Dashboard (Member 02: Phase 04 & Phase 05)."""
 
 from __future__ import annotations
 
-import pandas as pd
+import io
+import math
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional
+
 import streamlit as st
+import numpy as np
+from PIL import Image, UnidentifiedImageError
 
-from modules.image_alignment import AlignmentConfig, AlignmentResult, align_inspection_image
-from modules.image_preprocessing import (
-    ImageValidationError,
-    PreprocessedImageResult,
-    PreprocessingConfig,
-    bgr_to_rgb,
-    preprocess_from_source,
-)
+ALLOWED_IMAGE_EXTENSIONS: tuple[str, ...] = (".png", ".jpg", ".jpeg")
+ALLOWED_IMAGE_FORMATS: tuple[str, ...] = ("PNG", "JPEG")
+
+_REF_SLOT = "reference"
+_INSP_SLOT = "inspection"
 
 
-def _build_sidebar_configs() -> tuple[PreprocessingConfig, AlignmentConfig]:
-    """Render sidebar controls and return validated preprocessing and alignment configs."""
-    st.sidebar.header("Pipeline Configuration")
+class ImageUploadValidationError(ValueError):
+    """Raised when an uploaded image fails format, emptiness, or integrity validation."""
 
-    with st.sidebar.expander("Preprocessing Settings", expanded=True):
-        max_width = st.number_input(
-            "Max Processed Width (px)", min_value=128, max_value=3840, value=1280, step=64
-        )
-        max_height = st.number_input(
-            "Max Processed Height (px)", min_value=128, max_value=2160, value=960, step=64
-        )
-        noise_filter = st.selectbox(
-            "Noise Reduction Filter",
-            options=["gaussian", "median", "both", "none"],
-            index=0,
-        )
-        gaussian_k = st.select_slider("Gaussian Kernel Size", options=[3, 5, 7], value=3)
-        median_k = st.select_slider("Median Kernel Size", options=[3, 5, 7], value=3)
-        use_clahe = st.checkbox("Enable CLAHE Local Contrast", value=True)
-        clahe_clip = st.slider(
-            "CLAHE Clip Limit", min_value=1.0, max_value=5.0, value=2.0, step=0.25
-        )
-        apply_contrast_norm = st.checkbox("Enable Contrast Normalization", value=False)
-        contrast_strength = st.slider(
-            "Contrast Normalization Strength",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.5,
-            step=0.1,
-            disabled=not apply_contrast_norm,
-        )
 
-    with st.sidebar.expander("ORB Alignment Settings", expanded=False):
-        n_features = st.slider(
-            "ORB Max Features", min_value=200, max_value=4000, value=1500, step=100
-        )
-        lowe_ratio = st.slider(
-            "Lowe's Ratio Threshold", min_value=0.50, max_value=0.90, value=0.75, step=0.05
-        )
-        ransac_thresh = st.slider(
-            "RANSAC Reprojection Threshold (px)",
-            min_value=1.0,
-            max_value=15.0,
-            value=5.0,
-            step=0.5,
-        )
-        min_inliers = st.slider("Minimum RANSAC Inliers", min_value=4, max_value=50, value=8, step=1)
-        min_coverage = st.slider(
-            "Minimum Canvas Coverage (%)", min_value=20, max_value=90, value=50, step=5
-        )
+class ImagePreviewError(ValueError):
+    """Raised when a validated image cannot be decoded for preview display."""
 
-    prep_cfg = PreprocessingConfig(
-        target_max_width=int(max_width),
-        target_max_height=int(max_height),
-        noise_filter=noise_filter,  # type: ignore[arg-type]
-        gaussian_kernel_size=int(gaussian_k),
-        median_kernel_size=int(median_k),
-        apply_contrast_norm=bool(apply_contrast_norm),
-        contrast_norm_strength=float(contrast_strength),
-        use_clahe=bool(use_clahe),
-        clahe_clip_limit=float(clahe_clip),
+
+@dataclass(frozen=True)
+class PreparedDownloadReports:
+    """Generated CSV and JSON report payloads ready for Streamlit download buttons."""
+
+    csv_bytes: bytes
+    csv_filename: str
+    json_bytes: bytes
+    json_filename: str
+
+
+@dataclass(frozen=True)
+class UploadedImageRecord:
+    """Validated uploaded image payload preserved across Streamlit reruns."""
+
+    filename: str
+    image_bytes: bytes
+    image_format: str
+    width: int
+    height: int
+    size_kb: float
+
+
+@dataclass(frozen=True)
+class ParsedDetectionResult:
+    """Structured view of Member 01's ``detect_anomalies()`` output contract."""
+
+    success: bool
+    status: Optional[str]
+    status_description: Optional[str]
+    anomaly_score: Optional[float]
+    similarity_score: Optional[float]
+    anomaly_area_percentage: Optional[float]
+    anomaly_count: Optional[int]
+    bounding_boxes: list[dict[str, Any]]
+    difference_image: Any
+    ssim_heatmap: Any
+    anomaly_heatmap: Any
+    anomaly_mask: Any
+    highlighted_image: Any
+    side_by_side_comparison: Any
+    score_breakdown: Optional[dict[str, Any]]
+    preprocessing_metrics: Optional[dict[str, Any]]
+    alignment_metrics: Optional[dict[str, Any]]
+    warnings: list[str]
+    error: Optional[str]
+
+
+def _safe_float(value: Any) -> Optional[float]:
+    """Convert numeric values to finite float safely without fabricating defaults."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num):
+        return None
+    return num
+
+
+def _safe_int(value: Any) -> Optional[int]:
+    """Convert integer-like values to int safely without fabricating defaults."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_detection_result(raw_result: dict[str, Any]) -> ParsedDetectionResult:
+    """Parse Member 01's ``detect_anomalies`` return dictionary safely.
+
+    Preserves exact values returned by Member 01 without altering scoring or SSIM.
+    """
+    if not isinstance(raw_result, dict):
+        raise ValueError("Detection result must be a dictionary.")
+
+    boxes = raw_result.get("bounding_boxes")
+    clean_boxes = list(boxes) if isinstance(boxes, list) else []
+
+    warnings_raw = raw_result.get("warnings")
+    clean_warnings = [str(w) for w in warnings_raw] if isinstance(warnings_raw, list) else []
+
+    status_val = raw_result.get("status")
+    status_str = str(status_val) if status_val is not None else None
+
+    desc_val = raw_result.get("status_description")
+    desc_str = str(desc_val) if desc_val is not None else None
+
+    error_val = raw_result.get("error")
+    error_str = str(error_val) if error_val is not None else None
+
+    return ParsedDetectionResult(
+        success=bool(raw_result.get("success", False)),
+        status=status_str,
+        status_description=desc_str,
+        anomaly_score=_safe_float(raw_result.get("anomaly_score")),
+        similarity_score=_safe_float(raw_result.get("similarity_score")),
+        anomaly_area_percentage=_safe_float(raw_result.get("anomaly_area_percentage")),
+        anomaly_count=_safe_int(raw_result.get("anomaly_count")),
+        bounding_boxes=clean_boxes,
+        difference_image=raw_result.get("difference_image"),
+        ssim_heatmap=raw_result.get("ssim_heatmap"),
+        anomaly_heatmap=raw_result.get("anomaly_heatmap"),
+        anomaly_mask=raw_result.get("anomaly_mask"),
+        highlighted_image=raw_result.get("highlighted_image"),
+        side_by_side_comparison=raw_result.get("side_by_side_comparison"),
+        score_breakdown=(
+            raw_result.get("score_breakdown")
+            if isinstance(raw_result.get("score_breakdown"), dict)
+            else None
+        ),
+        preprocessing_metrics=(
+            raw_result.get("preprocessing_metrics")
+            if isinstance(raw_result.get("preprocessing_metrics"), dict)
+            else None
+        ),
+        alignment_metrics=(
+            raw_result.get("alignment_metrics")
+            if isinstance(raw_result.get("alignment_metrics"), dict)
+            else None
+        ),
+        warnings=clean_warnings,
+        error=error_str,
     )
-    align_cfg = AlignmentConfig(
-        n_features=int(n_features),
-        lowe_ratio_threshold=float(lowe_ratio),
-        ransac_reproj_threshold=float(ransac_thresh),
-        min_inliers=int(min_inliers),
-        min_canvas_coverage=float(min_coverage) / 100.0,
+
+
+def validate_uploaded_image(
+    file_bytes: bytes,
+    filename: str,
+) -> UploadedImageRecord:
+    """Validate an uploaded PNG/JPG/JPEG image without preprocessing or modifying its bytes.
+
+    Args:
+        file_bytes: Raw bytes from the uploaded image file.
+        filename: Original uploaded filename.
+
+    Returns:
+        An ``UploadedImageRecord`` with validated metadata and original bytes.
+
+    Raises:
+        ImageUploadValidationError: If the file is missing, empty, has an unsupported
+            extension/format, or cannot be decoded as a valid image.
+    """
+    clean_name = (filename or "").strip()
+    if not clean_name:
+        raise ImageUploadValidationError("Uploaded file is missing a valid filename.")
+
+    suffix = Path(clean_name).suffix.lower()
+    if suffix not in ALLOWED_IMAGE_EXTENSIONS:
+        raise ImageUploadValidationError(
+            f"Unsupported file extension '{suffix or 'none'}' for '{clean_name}'. "
+            "Please upload a PNG, JPG, or JPEG image."
+        )
+
+    if not isinstance(file_bytes, (bytes, bytearray)) or len(file_bytes) == 0:
+        raise ImageUploadValidationError(
+            f"The uploaded file '{clean_name}' is empty. Please select a valid image file."
+        )
+
+    raw_bytes = bytes(file_bytes)
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as probe_img:
+            detected_format = (probe_img.format or "").upper()
+            probe_img.verify()
+
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img.load()
+            width, height = img.size
+            if not detected_format:
+                detected_format = (img.format or "").upper()
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+        raise ImageUploadValidationError(
+            f"Invalid or corrupted image file '{clean_name}': could not decode image data."
+        ) from exc
+
+    if detected_format not in ALLOWED_IMAGE_FORMATS:
+        raise ImageUploadValidationError(
+            f"Invalid image format '{detected_format or 'unknown'}' inside '{clean_name}'. "
+            "Only valid PNG, JPG, and JPEG images are supported."
+        )
+
+    if width <= 0 or height <= 0:
+        raise ImageUploadValidationError(
+            f"Image '{clean_name}' has invalid dimensions ({width} x {height})."
+        )
+
+    return UploadedImageRecord(
+        filename=clean_name,
+        image_bytes=raw_bytes,
+        image_format=detected_format,
+        width=int(width),
+        height=int(height),
+        size_kb=round(len(raw_bytes) / 1024.0, 1),
     )
-    return prep_cfg, align_cfg
 
 
-def _render_preprocessing_metrics_table(
-    ref_res: PreprocessedImageResult,
-    insp_res: PreprocessedImageResult,
-) -> None:
-    """Display original vs. processed image metrics for both inputs."""
-    rm = ref_res.metrics
-    im = insp_res.metrics
-    df = pd.DataFrame(
-        [
-            {
-                "Image": "Reference (Normal)",
-                "Original Size": f"{rm.original_width} x {rm.original_height}",
-                "Processed Size": f"{rm.processed_width} x {rm.processed_height}",
-                "Original Brightness": f"{rm.original_brightness:.2f}",
-                "Processed Brightness": f"{rm.processed_brightness:.2f}",
-                "Original Contrast (Std)": f"{rm.original_contrast_std:.2f}",
-                "Processed Contrast (Std)": f"{rm.processed_contrast_std:.2f}",
-            },
-            {
-                "Image": "Inspection (Current)",
-                "Original Size": f"{im.original_width} x {im.original_height}",
-                "Processed Size": f"{im.processed_width} x {im.processed_height}",
-                "Original Brightness": f"{im.original_brightness:.2f}",
-                "Processed Brightness": f"{im.processed_brightness:.2f}",
-                "Original Contrast (Std)": f"{im.original_contrast_std:.2f}",
-                "Processed Contrast (Std)": f"{im.processed_contrast_std:.2f}",
-            },
-        ]
+def load_preview_image(record: UploadedImageRecord) -> Image.Image:
+    """Decode an ``UploadedImageRecord`` for preview without altering its stored bytes.
+
+    Raises:
+        ImagePreviewError: If the stored image bytes cannot be decoded for display.
+    """
+    if record is None or not record.image_bytes:
+        raise ImagePreviewError("No image data available to preview.")
+
+    try:
+        with Image.open(io.BytesIO(record.image_bytes)) as img:
+            img.load()
+            return img.copy()
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+        raise ImagePreviewError(
+            f"Unable to generate preview for '{record.filename}': {exc}"
+        ) from exc
+
+
+def _clear_inspection_state() -> None:
+    """Clear stored inspection results and errors when inputs change or reset."""
+    st.session_state["inspection_status"] = "idle"
+    st.session_state["inspection_result"] = None
+    st.session_state["parsed_inspection_result"] = None
+    st.session_state["inspection_error"] = None
+    st.session_state["inspection_metadata"] = None
+
+
+def _init_upload_session_state() -> None:
+    """Initialize session-state keys used to preserve uploaded images and inspection state."""
+    for slot in (_REF_SLOT, _INSP_SLOT):
+        st.session_state.setdefault(f"{slot}_image_record", None)
+        st.session_state.setdefault(f"{slot}_upload_error", None)
+        st.session_state.setdefault(f"{slot}_upload_signature", None)
+        st.session_state.setdefault(f"{slot}_uploader_had_file", False)
+
+    st.session_state.setdefault("inspection_status", "idle")
+    st.session_state.setdefault("inspection_result", None)
+    st.session_state.setdefault("parsed_inspection_result", None)
+    st.session_state.setdefault("inspection_error", None)
+    st.session_state.setdefault("inspection_metadata", None)
+
+
+def _sync_uploaded_slot(slot: str, uploaded_file: Any) -> None:
+    """Validate and synchronize a single upload slot with ``st.session_state``."""
+    record_key = f"{slot}_image_record"
+    error_key = f"{slot}_upload_error"
+    sig_key = f"{slot}_upload_signature"
+    had_file_key = f"{slot}_uploader_had_file"
+
+    if uploaded_file is None:
+        if st.session_state.get(had_file_key, False):
+            st.session_state[record_key] = None
+            st.session_state[error_key] = None
+            st.session_state[sig_key] = None
+            st.session_state[had_file_key] = False
+            _clear_inspection_state()
+        return
+
+    st.session_state[had_file_key] = True
+    file_id = getattr(uploaded_file, "file_id", None)
+    file_name = getattr(uploaded_file, "name", "")
+    file_size = getattr(uploaded_file, "size", None)
+    signature = (file_id, file_name, file_size)
+
+    if st.session_state.get(sig_key) == signature and (
+        st.session_state.get(record_key) is not None
+        or st.session_state.get(error_key) is not None
+    ):
+        return
+
+    st.session_state[sig_key] = signature
+    _clear_inspection_state()
+    try:
+        raw_bytes = uploaded_file.getvalue()
+        record = validate_uploaded_image(raw_bytes, file_name)
+        st.session_state[record_key] = record
+        st.session_state[error_key] = None
+    except ImageUploadValidationError as exc:
+        st.session_state[record_key] = None
+        st.session_state[error_key] = str(exc)
+    except Exception as exc:  # pragma: no cover - defensive UI boundary
+        st.session_state[record_key] = None
+        st.session_state[error_key] = (
+            f"Unable to read uploaded file '{file_name or 'unknown'}': {exc}"
+        )
+
+
+def run_inspection(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+    detector_fn: Optional[Callable[[bytes, bytes], dict[str, Any]]] = None,
+) -> tuple[bool, Optional[dict[str, Any]], dict[str, Any], Optional[str]]:
+    """Validate uploaded images and execute Member 01's anomaly detection engine.
+
+    Args:
+        ref_record: Validated reference image record.
+        insp_record: Validated inspection image record.
+        detector_fn: Optional detection callable (defaults to ``modules.detect_anomalies``).
+
+    Returns:
+        Tuple of ``(success, result_dict, metadata_dict, error_message)``.
+    """
+    if ref_record is None or insp_record is None:
+        msg = _get_missing_upload_message(ref_record, insp_record) or (
+            "Both Reference and Inspection images are required."
+        )
+        return False, None, {}, msg
+
+    try:
+        validated_ref = validate_uploaded_image(ref_record.image_bytes, ref_record.filename)
+        validated_insp = validate_uploaded_image(insp_record.image_bytes, insp_record.filename)
+    except ImageUploadValidationError as exc:
+        return False, None, {}, f"Upload validation failed before inspection: {exc}"
+
+    now_utc = datetime.now(timezone.utc)
+    metadata: dict[str, Any] = {
+        "inspection_id": f"INSP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6].upper()}",
+        "timestamp": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "reference_filename": validated_ref.filename,
+        "inspection_filename": validated_insp.filename,
+    }
+
+    try:
+        if detector_fn is None:
+            from modules import detect_anomalies
+
+            detector_fn = detect_anomalies
+
+        result = detector_fn(validated_ref.image_bytes, validated_insp.image_bytes)
+    except ImportError as exc:
+        return (
+            False,
+            None,
+            metadata,
+            f"Computer vision engine dependency is unavailable: {exc}",
+        )
+    except Exception as exc:
+        return (
+            False,
+            None,
+            metadata,
+            f"Unexpected error while running anomaly detection: {exc}",
+        )
+
+    if not isinstance(result, dict):
+        return (
+            False,
+            None,
+            metadata,
+            "Detection engine returned an unexpected response format.",
+        )
+
+    if not result.get("success", False):
+        error_detail = result.get("error") or "Inspection did not complete successfully."
+        return False, result, metadata, str(error_detail)
+
+    return True, result, metadata, None
+
+
+def _configure_page() -> None:
+    """Configure Streamlit page metadata and clean dashboard spacing."""
+    st.set_page_config(
+        page_title="ServerRack Vision AI",
+        page_icon="🖥️",
+        layout="wide",
+        initial_sidebar_state="expanded",
     )
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.markdown(
+        """
+        <style>
+            .block-container {
+                padding-top: 2rem;
+                padding-bottom: 2.5rem;
+                max-width: 1280px;
+            }
+            .section-card {
+                border: 1px solid rgba(128, 128, 128, 0.25);
+                border-radius: 8px;
+                padding: 1rem 1.25rem;
+                margin-bottom: 1rem;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
-def _render_alignment_section(
-    ref_res: PreprocessedImageResult,
-    align_res: AlignmentResult,
-) -> None:
-    """Render alignment status, registration metrics, and aligned/fallback output."""
-    m = align_res.metrics
+def _render_sidebar() -> None:
+    """Render simple technician-friendly navigation and workflow guide."""
+    with st.sidebar:
+        st.header("Navigation")
+        st.markdown(
+            """
+            - [1. Upload Images](#upload-images)
+            - [2. Image Preview](#image-preview)
+            - [3. Inspection Controls](#inspection-controls)
+            - [4. Processing Status](#processing-status)
+            - [5. Analysis Results](#analysis-results)
+            - [6. Report Download](#report-download)
+            """
+        )
+        st.divider()
+        st.subheader("Workflow Guide")
+        st.caption(
+            "1. Upload a baseline Reference image and a current Inspection image.\n\n"
+            "2. Verify both previews before running analysis.\n\n"
+            "3. Click **Start Inspection** to detect visual anomalies.\n\n"
+            "4. Review metrics, visual outputs, and download the inspection report."
+        )
 
-    st.subheader("3. Image Alignment & Registration")
-    if m.aligned_successfully:
-        st.success(f"Alignment Status: {m.alignment_status} — Inspection image registered to reference frame.")
+
+def _render_header() -> None:
+    """Render application title and concise description."""
+    st.title("ServerRack Vision AI")
+    st.markdown(
+        "Automated visual inspection dashboard for data centre technicians. "
+        "Compare a known-good **Reference** server rack image against a current "
+        "**Inspection** image to detect visual changes, review anomaly metrics, "
+        "and export structured inspection reports."
+    )
+    st.divider()
+
+
+def _render_upload_slot_status(slot: str, label: str) -> None:
+    """Display filename, metadata, or validation error for an upload slot."""
+    record: Optional[UploadedImageRecord] = st.session_state.get(f"{slot}_image_record")
+    error_msg: Optional[str] = st.session_state.get(f"{slot}_upload_error")
+
+    if error_msg:
+        st.error(error_msg)
+    elif record is not None:
+        st.success(
+            f"**{label} ready:** `{record.filename}` "
+            f"({record.image_format}, {record.width} × {record.height} px, {record.size_kb:.1f} KB)"
+        )
     else:
-        st.error(
-            f"Alignment Status: {m.alignment_status} — {m.failure_reason or 'Registration failed.'}"
+        st.caption(f"No {label.lower()} uploaded yet. Accepted formats: PNG, JPG, JPEG.")
+
+
+def _render_upload_section() -> tuple[Optional[UploadedImageRecord], Optional[UploadedImageRecord]]:
+    """Render Reference and Inspection image upload sections and validate uploads."""
+    st.markdown('<a id="upload-images"></a>', unsafe_allow_html=True)
+    st.header("1. Image Upload")
+    col_ref, col_insp = st.columns(2, gap="large")
+
+    with col_ref:
+        st.subheader("Reference Image Upload")
+        st.caption("Upload a baseline server rack image in normal operating condition.")
+        ref_file = st.file_uploader(
+            "Reference Server Rack Image",
+            type=["png", "jpg", "jpeg"],
+            key="reference_image_uploader",
+            help="Supported formats: PNG, JPG, JPEG.",
         )
-        st.warning(
-            "Controlled Fallback Active: Displaying resized unaligned inspection image. "
-            "Do not use unaligned outputs for downstream anomaly comparison."
+        _sync_uploaded_slot(_REF_SLOT, ref_file)
+        _render_upload_slot_status(_REF_SLOT, "Reference image")
+
+    with col_insp:
+        st.subheader("Inspection Image Upload")
+        st.caption("Upload the current server rack image to inspect for visual anomalies.")
+        insp_file = st.file_uploader(
+            "Inspection Server Rack Image",
+            type=["png", "jpg", "jpeg"],
+            key="inspection_image_uploader",
+            help="Supported formats: PNG, JPG, JPEG.",
+        )
+        _sync_uploaded_slot(_INSP_SLOT, insp_file)
+        _render_upload_slot_status(_INSP_SLOT, "Inspection image")
+
+    return (
+        st.session_state.get(f"{_REF_SLOT}_image_record"),
+        st.session_state.get(f"{_INSP_SLOT}_image_record"),
+    )
+
+
+def _render_single_preview(
+    title: str,
+    record: Optional[UploadedImageRecord],
+    empty_message: str,
+) -> None:
+    """Render one image preview card while preserving aspect ratio and handling errors."""
+    st.subheader(title)
+    if record is None:
+        st.info(empty_message)
+        return
+
+    st.caption(
+        f"**Filename:** `{record.filename}` — "
+        f"{record.width} × {record.height} px ({record.image_format})"
+    )
+    try:
+        preview_img = load_preview_image(record)
+        st.image(
+            preview_img,
+            caption=f"{record.filename} ({record.width} × {record.height} px)",
+            use_container_width=True,
+        )
+    except ImagePreviewError as exc:
+        st.error(str(exc))
+    except Exception as exc:  # pragma: no cover - defensive UI boundary
+        st.error(f"Unexpected error previewing '{record.filename}': {exc}")
+
+
+def _render_preview_section(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render side-by-side previews of the uploaded Reference and Inspection images."""
+    st.markdown('<a id="image-preview"></a>', unsafe_allow_html=True)
+    st.header("2. Image Preview")
+    col_ref, col_insp = st.columns(2, gap="large")
+    with col_ref:
+        _render_single_preview(
+            title="Reference Server Rack",
+            record=ref_record,
+            empty_message="Reference image preview will appear here once a valid image is uploaded.",
+        )
+    with col_insp:
+        _render_single_preview(
+            title="Inspection Server Rack",
+            record=insp_record,
+            empty_message="Inspection image preview will appear here once a valid image is uploaded.",
         )
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Reference Keypoints", m.reference_keypoints)
-    c2.metric("Inspection Keypoints", m.inspection_keypoints)
-    c3.metric("Matched Features", m.matched_features)
-    c4.metric("RANSAC Inliers", m.ransac_inliers)
-    c5.metric("Inlier Ratio", f"{m.inlier_ratio * 100.0:.1f}%")
 
-    c6, c7, c8 = st.columns(3)
-    c6.metric("Alignment Status", m.alignment_status)
-    c7.metric("Valid Canvas Coverage", f"{m.valid_canvas_coverage * 100.0:.1f}%")
-    rot_display = (
-        f"{m.estimated_rotation_deg:.2f} deg"
-        if m.estimated_rotation_deg is not None
+def _get_missing_upload_message(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> Optional[str]:
+    """Return a clear message if either required upload is missing or invalid."""
+    missing: list[str] = []
+    if ref_record is None:
+        missing.append("Reference Server Rack Image")
+    if insp_record is None:
+        missing.append("Inspection Server Rack Image")
+    if not missing:
+        return None
+    if len(missing) == 2:
+        return "Both the Reference Server Rack Image and Inspection Server Rack Image are required before starting inspection."
+    return f"Please upload a valid {missing[0]} before starting inspection."
+
+
+def _render_inspection_controls(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> bool:
+    """Render the Start Inspection button and block inspection if inputs are incomplete."""
+    st.markdown('<a id="inspection-controls"></a>', unsafe_allow_html=True)
+    st.header("3. Start Inspection")
+
+    missing_msg = _get_missing_upload_message(ref_record, insp_record)
+    ready_for_inspection = missing_msg is None
+
+    col_btn, col_hint = st.columns([1, 3], vertical_alignment="center")
+    with col_btn:
+        clicked = st.button(
+            "Start Inspection",
+            type="primary",
+            disabled=not ready_for_inspection,
+            use_container_width=True,
+            key="start_inspection_button",
+        )
+    with col_hint:
+        if ready_for_inspection:
+            st.caption(
+                f"Ready to inspect `{insp_record.filename}` against `{ref_record.filename}`."
+            )
+        else:
+            st.warning(missing_msg)
+
+    return bool(clicked and ready_for_inspection)
+
+
+def _execute_inspection_flow(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Execute inspection with visual processing status and store results safely."""
+    st.session_state["inspection_status"] = "running"
+    with st.spinner("Running image preprocessing, alignment, and anomaly detection..."):
+        success, result, metadata, error_msg = run_inspection(ref_record, insp_record)
+
+    st.session_state["inspection_metadata"] = metadata
+    if success and result is not None:
+        st.session_state["inspection_status"] = "completed"
+        st.session_state["inspection_result"] = result
+        st.session_state["parsed_inspection_result"] = parse_detection_result(result)
+        st.session_state["inspection_error"] = None
+    else:
+        st.session_state["inspection_status"] = "failed"
+        st.session_state["inspection_result"] = result
+        st.session_state["parsed_inspection_result"] = (
+            parse_detection_result(result) if isinstance(result, dict) else None
+        )
+        st.session_state["inspection_error"] = error_msg or "Inspection failed."
+
+
+def _render_processing_status_section(
+    ready_for_inspection: bool,
+) -> None:
+    """Render the Processing Status section reflecting current execution state."""
+    st.markdown('<a id="processing-status"></a>', unsafe_allow_html=True)
+    st.header("4. Processing Status")
+
+    status = st.session_state.get("inspection_status", "idle")
+    metadata = st.session_state.get("inspection_metadata") or {}
+    result = st.session_state.get("inspection_result")
+    error_msg = st.session_state.get("inspection_error")
+
+    if status == "completed" and isinstance(result, dict):
+        inspection_id = metadata.get("inspection_id", "N/A")
+        timestamp = metadata.get("timestamp", "N/A")
+        st.success(
+            f"Inspection completed successfully — **ID:** `{inspection_id}` | "
+            f"**Timestamp (UTC):** `{timestamp}`"
+        )
+        for warning_text in result.get("warnings") or []:
+            st.warning(warning_text)
+    elif status == "failed":
+        st.error(f"Inspection failed: {error_msg or 'Unknown error.'}")
+        if isinstance(result, dict):
+            for warning_text in result.get("warnings") or []:
+                st.warning(warning_text)
+    elif not ready_for_inspection:
+        st.info("Waiting for valid Reference and Inspection images.")
+    else:
+        st.info("Ready — Click **Start Inspection** to run anomaly detection.")
+
+
+def prepare_display_image(
+    image_array: Any,
+    is_bgr: bool = False,
+) -> Optional[np.ndarray]:
+    """Validate and convert an OpenCV/NumPy visualization array for Streamlit display.
+
+    Returns ``None`` if the output is missing or invalid so the UI handles it safely.
+    """
+    if not isinstance(image_array, np.ndarray) or image_array.size == 0:
+        return None
+    if image_array.ndim not in (2, 3):
+        return None
+
+    arr = image_array
+    if np.issubdtype(arr.dtype, np.floating):
+        if not np.all(np.isfinite(arr)):
+            return None
+        arr_min = float(np.min(arr))
+        arr_max = float(np.max(arr))
+        if arr_min >= 0.0 and arr_max <= 1.0:
+            arr = np.round(arr * 255.0).astype(np.uint8)
+        else:
+            arr = np.clip(np.round(arr), 0, 255).astype(np.uint8)
+    elif arr.dtype != np.uint8:
+        arr = np.clip(arr, 0, 255).astype(np.uint8)
+
+    if arr.ndim == 2:
+        return arr
+
+    if arr.ndim == 3 and arr.shape[2] == 1:
+        return arr[:, :, 0]
+
+    if arr.ndim == 3 and arr.shape[2] in (3, 4):
+        if is_bgr:
+            try:
+                from modules.image_preprocessing import bgr_to_rgb
+
+                return bgr_to_rgb(arr)
+            except ImportError:
+                return arr[:, :, [2, 1, 0]].copy()
+        return arr
+
+    return None
+
+
+def _render_visualization_card(
+    title: str,
+    caption: str,
+    image_data: Any,
+    is_bgr: bool = False,
+    is_pil_record: bool = False,
+) -> None:
+    """Render one visualization panel with clear heading, aspect ratio, and error safety."""
+    st.subheader(title)
+    if is_pil_record:
+        if image_data is None:
+            st.warning(f"{title} is not available.")
+            return
+        try:
+            pil_img = load_preview_image(image_data)
+            st.image(pil_img, caption=caption, use_container_width=True)
+        except Exception as exc:
+            st.warning(f"Unable to display {title}: {exc}")
+        return
+
+    display_arr = prepare_display_image(image_data, is_bgr=is_bgr)
+    if display_arr is None:
+        st.warning(f"{title} output is missing or unavailable.")
+        return
+    st.image(display_arr, caption=caption, clamp=True, use_container_width=True)
+
+
+def _render_visualizations_section(
+    parsed: ParsedDetectionResult,
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render the six required inspection images and Member 01 visualizations neatly."""
+    st.subheader("Visual Inspection Outputs")
+
+    row1_c1, row1_c2 = st.columns(2, gap="large")
+    with row1_c1:
+        _render_visualization_card(
+            title="1. Reference Image",
+            caption=(
+                f"Reference: {ref_record.filename}"
+                if ref_record is not None
+                else "Reference Image"
+            ),
+            image_data=ref_record,
+            is_pil_record=True,
+        )
+    with row1_c2:
+        _render_visualization_card(
+            title="2. Inspection Image",
+            caption=(
+                f"Inspection: {insp_record.filename}"
+                if insp_record is not None
+                else "Inspection Image"
+            ),
+            image_data=insp_record,
+            is_pil_record=True,
+        )
+
+    row2_c1, row2_c2 = st.columns(2, gap="large")
+    with row2_c1:
+        _render_visualization_card(
+            title="3. Difference Image",
+            caption="Grayscale pixel-level absolute difference map",
+            image_data=parsed.difference_image,
+            is_bgr=False,
+        )
+    with row2_c2:
+        _render_visualization_card(
+            title="4. Anomaly Heatmap",
+            caption="Combined SSIM + pixel difference anomaly heatmap",
+            image_data=parsed.anomaly_heatmap,
+            is_bgr=True,
+        )
+
+    row3_c1, row3_c2 = st.columns(2, gap="large")
+    with row3_c1:
+        _render_visualization_card(
+            title="5. Binary Anomaly Mask",
+            caption="Thresholded and cleaned binary anomaly mask",
+            image_data=parsed.anomaly_mask,
+            is_bgr=False,
+        )
+    with row3_c2:
+        _render_visualization_card(
+            title="6. Highlighted Suspicious Regions",
+            caption="Inspection frame with localized suspicious region bounding boxes",
+            image_data=parsed.highlighted_image,
+            is_bgr=True,
+        )
+
+
+_DEFAULT_STATUS_DESCRIPTIONS: dict[str, str] = {
+    "NORMAL": "No significant visual anomalies detected.",
+    "REVIEW REQUIRED": "Potential visual differences detected.",
+    "HIGH ANOMALY": "Significant visual differences detected.",
+}
+
+
+def format_anomaly_metrics(parsed: ParsedDetectionResult) -> dict[str, str]:
+    """Format Member 01's returned metrics safely for Streamlit metric cards.
+
+    Never recalculates SSIM, anomaly scores, or status thresholds.
+    """
+    anomaly_score_str = (
+        f"{parsed.anomaly_score:.2f} / 100"
+        if parsed.anomaly_score is not None and math.isfinite(parsed.anomaly_score)
         else "N/A"
     )
-    c8.metric("Estimated Rotation", rot_display)
+    ssim_score_str = (
+        f"{parsed.similarity_score:.4f}"
+        if parsed.similarity_score is not None and math.isfinite(parsed.similarity_score)
+        else "N/A"
+    )
+    region_count_str = (
+        str(parsed.anomaly_count)
+        if parsed.anomaly_count is not None and parsed.anomaly_count >= 0
+        else "N/A"
+    )
 
-    out_col1, out_col2 = st.columns(2)
-    with out_col1:
-        st.image(
-            bgr_to_rgb(ref_res.processed_bgr),
-            caption="Preprocessed Reference Image (Target Frame)",
+    raw_status = (parsed.status or "").strip()
+    final_status = raw_status if raw_status else "UNKNOWN"
+
+    raw_desc = (parsed.status_description or "").strip()
+    status_description = raw_desc or _DEFAULT_STATUS_DESCRIPTIONS.get(
+        final_status, "Inspection status details unavailable."
+    )
+
+    return {
+        "anomaly_score": anomaly_score_str,
+        "ssim_score": ssim_score_str,
+        "suspicious_regions": region_count_str,
+        "final_status": final_status,
+        "status_description": status_description,
+    }
+
+
+def _render_metrics_section(parsed: ParsedDetectionResult) -> None:
+    """Render Member 01's anomaly metrics as clear Streamlit metric cards."""
+    st.subheader("Inspection Metrics Summary")
+    formatted = format_anomaly_metrics(parsed)
+
+    c1, c2, c3, c4 = st.columns(4, gap="medium")
+    c1.metric("Anomaly Score", formatted["anomaly_score"])
+    c2.metric("SSIM Score", formatted["ssim_score"])
+    c3.metric("Suspicious Regions", formatted["suspicious_regions"])
+    c4.metric("Final Inspection Status", formatted["final_status"])
+
+    status_upper = formatted["final_status"].upper()
+    desc = formatted["status_description"]
+    if status_upper == "NORMAL":
+        st.success(f"**Status — {formatted['final_status']}:** {desc}")
+    elif status_upper == "REVIEW REQUIRED":
+        st.warning(f"**Status — {formatted['final_status']}:** {desc}")
+    elif status_upper == "HIGH ANOMALY":
+        st.error(f"**Status — {formatted['final_status']}:** {desc}")
+    else:
+        st.info(f"**Status — {formatted['final_status']}:** {desc}")
+
+    if parsed.bounding_boxes:
+        with st.expander(
+            f"Localized Suspicious Regions ({len(parsed.bounding_boxes)})",
+            expanded=False,
+        ):
+            st.dataframe(parsed.bounding_boxes, use_container_width=True, hide_index=True)
+
+
+def _render_analysis_results_section(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render the Analysis Results section with metric cards and visual outputs."""
+    st.markdown('<a id="analysis-results"></a>', unsafe_allow_html=True)
+    st.header("5. Analysis Results")
+    status = st.session_state.get("inspection_status", "idle")
+    parsed: Optional[ParsedDetectionResult] = st.session_state.get(
+        "parsed_inspection_result"
+    )
+
+    if status == "completed" and parsed is not None and parsed.success:
+        _render_metrics_section(parsed)
+        st.divider()
+        _render_visualizations_section(parsed, ref_record, insp_record)
+    elif status == "failed":
+        st.warning("No analysis results available because the last inspection failed.")
+    else:
+        st.info(
+            "Anomaly metrics and visual outputs (difference image, anomaly heatmap, "
+            "binary mask, and highlighted suspicious regions) will appear here after inspection."
+        )
+
+
+def prepare_download_reports(
+    raw_result: Optional[dict[str, Any]],
+    metadata: Optional[dict[str, Any]],
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> tuple[Optional[PreparedDownloadReports], Optional[str]]:
+    """Generate CSV and JSON report bytes and filenames from a completed inspection.
+
+    Returns:
+        Tuple of ``(PreparedDownloadReports | None, error_message | None)``.
+    """
+    if not isinstance(raw_result, dict) or not raw_result.get("success", False):
+        return None, "Reports can only be generated after a successful inspection."
+
+    meta = metadata or {}
+    ref_filename = meta.get("reference_filename") or (
+        ref_record.filename if ref_record is not None else ""
+    )
+    insp_filename = meta.get("inspection_filename") or (
+        insp_record.filename if insp_record is not None else ""
+    )
+    inspection_id = meta.get("inspection_id")
+    analysis_timestamp = meta.get("timestamp")
+
+    try:
+        from modules.report_generation import (
+            ReportGenerationError,
+            build_report_filename,
+            generate_csv_report,
+            generate_json_report,
+        )
+
+        csv_text = generate_csv_report(
+            detection_result=raw_result,
+            reference_filename=ref_filename,
+            inspection_filename=insp_filename,
+            inspection_id=inspection_id,
+            analysis_timestamp=analysis_timestamp,
+        )
+        json_text = generate_json_report(
+            detection_result=raw_result,
+            reference_filename=ref_filename,
+            inspection_filename=insp_filename,
+            inspection_id=inspection_id,
+            analysis_timestamp=analysis_timestamp,
+        )
+        csv_filename = build_report_filename(
+            "csv",
+            inspection_id=inspection_id,
+            analysis_timestamp=analysis_timestamp,
+            inspection_filename=insp_filename,
+        )
+        json_filename = build_report_filename(
+            "json",
+            inspection_id=inspection_id,
+            analysis_timestamp=analysis_timestamp,
+            inspection_filename=insp_filename,
+        )
+        return (
+            PreparedDownloadReports(
+                csv_bytes=csv_text.encode("utf-8"),
+                csv_filename=csv_filename,
+                json_bytes=json_text.encode("utf-8"),
+                json_filename=json_filename,
+            ),
+            None,
+        )
+    except ReportGenerationError as exc:
+        return None, str(exc)
+    except Exception as exc:  # pragma: no cover - defensive UI boundary
+        return None, f"Unexpected error generating reports: {exc}"
+
+
+def _render_report_download_section(
+    ref_record: Optional[UploadedImageRecord],
+    insp_record: Optional[UploadedImageRecord],
+) -> None:
+    """Render CSV and JSON download buttons after a successful inspection."""
+    st.markdown('<a id="report-download"></a>', unsafe_allow_html=True)
+    st.header("6. Report Download")
+
+    status = st.session_state.get("inspection_status", "idle")
+    raw_result = st.session_state.get("inspection_result")
+    metadata = st.session_state.get("inspection_metadata")
+
+    if status != "completed" or not isinstance(raw_result, dict) or not raw_result.get("success", False):
+        col_csv, col_json = st.columns(2, gap="large")
+        with col_csv:
+            st.button(
+                "Download CSV Report",
+                disabled=True,
+                use_container_width=True,
+                key="download_csv_disabled",
+            )
+        with col_json:
+            st.button(
+                "Download JSON Report",
+                disabled=True,
+                use_container_width=True,
+                key="download_json_disabled",
+            )
+        st.caption("Report downloads become available only after a successful inspection.")
+        return
+
+    reports, err = prepare_download_reports(
+        raw_result=raw_result,
+        metadata=metadata,
+        ref_record=ref_record,
+        insp_record=insp_record,
+    )
+    if err or reports is None:
+        st.error(f"Unable to prepare downloadable reports: {err or 'Unknown error.'}")
+        return
+
+    col_csv, col_json = st.columns(2, gap="large")
+    with col_csv:
+        st.download_button(
+            label="Download CSV Report",
+            data=reports.csv_bytes,
+            file_name=reports.csv_filename,
+            mime="text/csv",
+            type="primary",
             use_container_width=True,
+            key="download_csv_report",
         )
-    with out_col2:
-        caption = (
-            "Aligned Inspection Image (Warped to Reference)"
-            if m.aligned_successfully
-            else "Unaligned Fallback Inspection Image"
-        )
-        st.image(
-            bgr_to_rgb(align_res.aligned_bgr),
-            caption=caption,
+        st.caption(f"File: `{reports.csv_filename}`")
+
+    with col_json:
+        st.download_button(
+            label="Download JSON Report",
+            data=reports.json_bytes,
+            file_name=reports.json_filename,
+            mime="application/json",
             use_container_width=True,
+            key="download_json_report",
         )
+        st.caption(f"File: `{reports.json_filename}`")
 
 
 def main() -> None:
-    """Render the ServerRack Vision AI Phase 02 dashboard."""
-    st.set_page_config(
-        page_title="ServerRack Vision AI — Phase 02",
-        page_icon="🖥️",
-        layout="wide",
+    """Entry point for the ServerRack Vision AI dashboard."""
+    _configure_page()
+    _init_upload_session_state()
+    _render_sidebar()
+    _render_header()
+
+    ref_record, insp_record = _render_upload_section()
+    st.divider()
+    _render_preview_section(ref_record, insp_record)
+    st.divider()
+    inspection_triggered = _render_inspection_controls(ref_record, insp_record)
+    if inspection_triggered:
+        _execute_inspection_flow(ref_record, insp_record)
+    st.divider()
+    _render_processing_status_section(
+        ready_for_inspection=(ref_record is not None and insp_record is not None),
     )
-
-    st.title("ServerRack Vision AI")
-    st.caption(
-        "AI-Based Visual Anomaly Detection and Monitoring System for Data Centre Server Racks"
-    )
-    st.info(
-        "Phase 02: Image Preprocessing & Alignment Engine — Upload a normal-condition reference "
-        "image and a current inspection image to validate, preprocess, and align both views."
-    )
-
-    prep_cfg, align_cfg = _build_sidebar_configs()
-
-    upload_col1, upload_col2 = st.columns(2)
-    with upload_col1:
-        ref_file = st.file_uploader(
-            "Upload Reference Server Rack Image (Normal)",
-            type=["jpg", "jpeg", "png"],
-            key="reference_uploader",
-        )
-    with upload_col2:
-        insp_file = st.file_uploader(
-            "Upload Inspection Server Rack Image (Current)",
-            type=["jpg", "jpeg", "png"],
-            key="inspection_uploader",
-        )
-
-    if ref_file is None or insp_file is None:
-        st.markdown(
-            "Please upload both a **Reference** image and an **Inspection** image "
-            "(JPG, JPEG, or PNG) to begin preprocessing and alignment."
-        )
-        return
-
-    try:
-        ref_bytes = ref_file.getvalue()
-        insp_bytes = insp_file.getvalue()
-
-        with st.spinner("Validating and preprocessing images..."):
-            ref_result = preprocess_from_source(
-                ref_bytes, filename=ref_file.name, config=prep_cfg
-            )
-            insp_result = preprocess_from_source(
-                insp_bytes, filename=insp_file.name, config=prep_cfg
-            )
-    except ImageValidationError as exc:
-        st.error(f"Image Validation Error: {exc}")
-        return
-    except Exception as exc:  # pragma: no cover - defensive UI boundary
-        st.error(f"Unexpected preprocessing error: {exc}")
-        return
-
-    st.subheader("1. Original Uploaded Images")
-    orig_c1, orig_c2 = st.columns(2)
-    with orig_c1:
-        st.image(
-            bgr_to_rgb(ref_result.original_bgr),
-            caption=f"Original Reference ({ref_result.metrics.original_width}x{ref_result.metrics.original_height})",
-            use_container_width=True,
-        )
-    with orig_c2:
-        st.image(
-            bgr_to_rgb(insp_result.original_bgr),
-            caption=f"Original Inspection ({insp_result.metrics.original_width}x{insp_result.metrics.original_height})",
-            use_container_width=True,
-        )
-
-    run_pipeline = st.button("Run Preprocessing & Alignment", type="primary")
-    if not run_pipeline and "phase2_ran" not in st.session_state:
-        st.caption("Adjust settings in the sidebar if needed, then click **Run Preprocessing & Alignment**.")
-        return
-
-    st.session_state["phase2_ran"] = True
-
-    st.subheader("2. Preprocessed Images & Quality Metrics")
-    proc_c1, proc_c2 = st.columns(2)
-    with proc_c1:
-        st.image(
-            bgr_to_rgb(ref_result.processed_bgr),
-            caption=f"Preprocessed Reference ({ref_result.metrics.processed_width}x{ref_result.metrics.processed_height})",
-            use_container_width=True,
-        )
-    with proc_c2:
-        st.image(
-            bgr_to_rgb(insp_result.processed_bgr),
-            caption=f"Preprocessed Inspection ({insp_result.metrics.processed_width}x{insp_result.metrics.processed_height})",
-            use_container_width=True,
-        )
-
-    _render_preprocessing_metrics_table(ref_result, insp_result)
-
-    with st.spinner("Running ORB feature matching and RANSAC registration..."):
-        align_result = align_inspection_image(
-            ref_result.processed_bgr,
-            insp_result.processed_bgr,
-            config=align_cfg,
-        )
-
-    _render_alignment_section(ref_result, align_result)
+    st.divider()
+    _render_analysis_results_section(ref_record, insp_record)
+    st.divider()
+    _render_report_download_section(ref_record, insp_record)
 
 
 if __name__ == "__main__":
