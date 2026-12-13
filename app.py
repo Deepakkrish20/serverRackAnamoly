@@ -393,7 +393,7 @@ def run_inspection(
 
 
 def _configure_page() -> None:
-    """Configure Streamlit page metadata and adaptive Light/Dark enterprise styling."""
+    """Configure Streamlit page metadata and soft-bento + obsidian Light/Dark theme."""
     st.set_page_config(
         page_title="ServerRack Vision AI",
         page_icon="🖥️",
@@ -404,52 +404,64 @@ def _configure_page() -> None:
         """
         <style>
             :root {
-                --sr-surface: var(--secondary-background-color, rgba(148, 163, 184, 0.08));
-                --sr-canvas: var(--background-color, transparent);
-                --sr-ink: var(--text-color, inherit);
-                --sr-accent: var(--primary-color, #2563eb);
-                --sr-border: color-mix(in srgb, var(--sr-ink) 13%, transparent);
-                --sr-border-strong: color-mix(in srgb, var(--sr-ink) 22%, transparent);
-                --sr-muted: color-mix(in srgb, var(--sr-ink) 66%, transparent);
-                --sr-soft-fill: color-mix(in srgb, var(--sr-ink) 4%, transparent);
-                --sr-accent-soft: color-mix(in srgb, var(--sr-accent) 12%, transparent);
-                --sr-accent-border: color-mix(in srgb, var(--sr-accent) 34%, transparent);
-                --sr-accent-ink: color-mix(in srgb, var(--sr-accent) 82%, var(--sr-ink));
-                --sr-ok-soft: color-mix(in srgb, #10b981 14%, transparent);
-                --sr-ok-border: color-mix(in srgb, #10b981 38%, transparent);
-                --sr-ok-ink: color-mix(in srgb, #10b981 68%, var(--sr-ink));
-                --sr-warn-soft: color-mix(in srgb, #f59e0b 15%, transparent);
-                --sr-warn-border: color-mix(in srgb, #f59e0b 40%, transparent);
-                --sr-warn-ink: color-mix(in srgb, #d97706 68%, var(--sr-ink));
-                --sr-err-soft: color-mix(in srgb, #ef4444 14%, transparent);
-                --sr-err-border: color-mix(in srgb, #ef4444 38%, transparent);
-                --sr-err-ink: color-mix(in srgb, #ef4444 70%, var(--sr-ink));
-                --sr-shadow-sm: 0 1px 3px color-mix(in srgb, var(--sr-ink) 7%, transparent);
+                --sr-border: rgba(128, 128, 128, 0.22);
+                --sr-border-strong: rgba(128, 128, 128, 0.36);
+                --sr-soft-fill: rgba(128, 128, 128, 0.08);
+                --sr-bento-lavender: rgba(129, 140, 248, 0.14);
+                --sr-bento-ice: rgba(96, 165, 250, 0.12);
+                --sr-block-lavender: rgba(129, 140, 248, 0.68);
+                --sr-block-ice: rgba(100, 116, 139, 0.50);
+                --sr-shadow-card: 0 2px 10px rgba(15, 23, 42, 0.06);
                 --sr-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            }
+            /* Hide Streamlit Deploy button while keeping Settings menu accessible */
+            [data-testid="stAppDeployButton"],
+            .stAppDeployButton {
+                display: none !important;
+            }
+            /* Transparent dot grid lets Streamlit's active Light or Dark background show natively */
+            [data-testid="stAppViewContainer"] {
+                background-image: radial-gradient(rgba(128, 128, 128, 0.16) 1px, transparent 1px);
+                background-size: 18px 18px;
             }
             [data-testid="stMainBlockContainer"],
             .block-container {
-                padding-top: 2.35rem;
+                padding-top: 2rem;
                 padding-bottom: 3rem;
-                padding-left: 2rem;
-                padding-right: 2rem;
+                padding-left: 2.1rem;
+                padding-right: 2.1rem;
                 max-width: 1280px;
                 box-sizing: border-box;
             }
-            /* Ensure cards and columns align cleanly without clipping */
             [data-testid="stHorizontalBlock"],
             [data-testid="stColumn"],
             [data-testid="stVerticalBlockBorderWrapper"] {
                 box-sizing: border-box;
                 max-width: 100%;
             }
-            /* Subtle elevated surface for bordered containers across Light & Dark */
+            /* Rounded bento containers preserving native Light/Dark surface & text colors */
             [data-testid="stVerticalBlockBorderWrapper"] > div {
                 border-color: var(--sr-border) !important;
-                border-radius: 10px !important;
-                box-shadow: var(--sr-shadow-sm);
+                border-radius: 20px !important;
+                box-shadow: var(--sr-shadow-card);
             }
-            /* Hero header bar */
+            /* Capsule pill geometry without fighting Streamlit Light/Dark button contrast */
+            [data-testid="stSegmentedControl"] [role="radiogroup"] {
+                gap: 0.45rem;
+            }
+            [data-testid="stSegmentedControl"] button {
+                border-radius: 9999px !important;
+                padding: 0.42rem 1.05rem !important;
+                font-weight: 600 !important;
+                font-size: 0.84rem !important;
+            }
+            .stButton > button,
+            .stDownloadButton > button {
+                border-radius: 9999px !important;
+                font-weight: 600 !important;
+                padding: 0.5rem 1.15rem !important;
+            }
+            /* Top minimalist header */
             .sr-hero {
                 box-sizing: border-box;
                 width: 100%;
@@ -458,105 +470,219 @@ def _configure_page() -> None:
                 justify-content: space-between;
                 align-items: center;
                 gap: 1rem;
-                padding: 1.3rem 1.5rem;
-                border-radius: 12px;
-                border: 1px solid var(--sr-border);
-                background: linear-gradient(
-                    135deg,
-                    color-mix(in srgb, var(--sr-accent) 11%, var(--sr-surface)) 0%,
-                    var(--sr-surface) 100%
-                );
-                box-shadow: var(--sr-shadow-sm);
-                margin-top: 0.2rem;
-                margin-bottom: 1.15rem;
-            }
-            .sr-hero-eyebrow {
-                font-size: 0.72rem;
-                font-weight: 700;
-                letter-spacing: 0.1em;
-                text-transform: uppercase;
-                color: var(--sr-accent-ink);
-                margin-bottom: 0.28rem;
+                padding: 0.45rem 0.25rem 0.85rem 0.25rem;
+                margin-bottom: 0.65rem;
+                color: inherit;
             }
             .sr-hero-title {
-                font-size: 1.72rem;
-                font-weight: 750;
-                letter-spacing: -0.02em;
-                line-height: 1.18;
-                margin: 0 0 0.35rem 0;
+                font-size: 2.05rem;
+                line-height: 1.15;
+                letter-spacing: -0.025em;
+                margin: 0 0 0.25rem 0;
+                color: inherit;
+            }
+            .sr-hero-title-light {
+                font-weight: 400;
+                opacity: 0.86;
+            }
+            .sr-hero-title-bold {
+                font-weight: 800;
             }
             .sr-hero-subtitle {
-                font-size: 0.91rem;
-                color: var(--sr-muted);
+                font-size: 0.88rem;
+                opacity: 0.74;
                 margin: 0;
-                max-width: 760px;
-                line-height: 1.48;
+                max-width: 720px;
+                line-height: 1.45;
+                color: inherit;
             }
-            /* Status pills */
+            /* Capsule status pills (adaptive text contrast via inherit) */
             .sr-pill {
                 display: inline-flex;
                 align-items: center;
                 gap: 0.45rem;
-                padding: 0.4rem 0.9rem;
+                padding: 0.46rem 1.05rem;
                 border-radius: 999px;
-                font-size: 0.78rem;
+                font-size: 0.8rem;
                 font-weight: 650;
-                letter-spacing: 0.015em;
-                border: 1px solid transparent;
+                border: 1px solid var(--sr-border-strong);
                 white-space: nowrap;
                 font-variant-numeric: tabular-nums;
+                box-shadow: var(--sr-shadow-card);
+                color: inherit;
             }
             .sr-pill-idle {
                 background: var(--sr-soft-fill);
-                border-color: var(--sr-border-strong);
-                color: var(--sr-muted);
             }
             .sr-pill-ready {
-                background: var(--sr-accent-soft);
-                border-color: var(--sr-accent-border);
-                color: var(--sr-accent-ink);
+                background: var(--sr-bento-lavender);
+                border-color: rgba(129, 140, 248, 0.45);
             }
             .sr-pill-ok {
-                background: var(--sr-ok-soft);
-                border-color: var(--sr-ok-border);
-                color: var(--sr-ok-ink);
+                background: rgba(16, 185, 129, 0.16);
+                border-color: rgba(16, 185, 129, 0.45);
             }
             .sr-pill-warn {
-                background: var(--sr-warn-soft);
-                border-color: var(--sr-warn-border);
-                color: var(--sr-warn-ink);
+                background: rgba(245, 158, 11, 0.18);
+                border-color: rgba(245, 158, 11, 0.48);
             }
             .sr-pill-err {
-                background: var(--sr-err-soft);
-                border-color: var(--sr-err-border);
-                color: var(--sr-err-ink);
+                background: rgba(239, 68, 68, 0.16);
+                border-color: rgba(239, 68, 68, 0.45);
+            }
+            /* Bento KPI cards matching reference screenshot */
+            .sr-bento-card {
+                box-sizing: border-box;
+                border-radius: 20px;
+                padding: 1.25rem 1.35rem;
+                border: 1px solid var(--sr-border);
+                box-shadow: var(--sr-shadow-card);
+                min-height: 184px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                color: inherit;
+            }
+            .sr-bento-lavender { background: var(--sr-bento-lavender); }
+            .sr-bento-ice { background: var(--sr-bento-ice); }
+            .sr-bento-obsidian {
+                background: linear-gradient(145deg, #121316 0%, #1d2029 100%);
+                color: #ffffff;
+                border-color: rgba(255, 255, 255, 0.14);
+            }
+            .sr-bento-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 0.6rem;
+            }
+            .sr-bento-label-wrap {
+                display: flex;
+                align-items: center;
+                gap: 0.55rem;
+                font-size: 0.94rem;
+                font-weight: 600;
+                color: inherit;
+            }
+            .sr-bento-icon-circle {
+                width: 30px;
+                height: 30px;
+                border-radius: 999px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                background: var(--sr-soft-fill);
+                border: 1px solid var(--sr-border);
+                color: inherit;
+            }
+            .sr-bento-badge {
+                padding: 0.24rem 0.72rem;
+                border-radius: 999px;
+                font-size: 0.74rem;
+                font-weight: 650;
+                font-variant-numeric: tabular-nums;
+                background: rgba(128, 128, 128, 0.16);
+                border: 1px solid var(--sr-border-strong);
+                color: inherit;
+                white-space: nowrap;
+            }
+            .sr-bento-value-row {
+                display: flex;
+                align-items: baseline;
+                gap: 0.4rem;
+                margin: 0.8rem 0 0.7rem 0;
+            }
+            .sr-bento-value {
+                font-size: 2.35rem;
+                font-weight: 750;
+                line-height: 1;
+                letter-spacing: -0.03em;
+                font-variant-numeric: tabular-nums;
+                color: inherit;
+            }
+            .sr-bento-denom {
+                font-size: 0.88rem;
+                font-weight: 500;
+                opacity: 0.7;
+                font-variant-numeric: tabular-nums;
+                color: inherit;
+            }
+            .sr-seg-bar {
+                display: grid;
+                grid-template-columns: repeat(8, 1fr);
+                gap: 0.36rem;
+            }
+            .sr-seg-block {
+                height: 26px;
+                border-radius: 7px;
+            }
+            .sr-seg-block-lav {
+                background: var(--sr-block-lavender);
+            }
+            .sr-seg-block-ice {
+                background: var(--sr-block-ice);
+            }
+            .sr-seg-block-empty {
+                border: 1px dashed var(--sr-border-strong);
+                background: transparent;
+            }
+            .sr-obs-title {
+                font-size: 1.15rem;
+                font-weight: 700;
+                line-height: 1.25;
+                margin: 0;
+                color: #ffffff;
+            }
+            .sr-obs-sub {
+                font-size: 0.8rem;
+                color: rgba(243, 244, 246, 0.78);
+                margin-top: 0.38rem;
+                line-height: 1.4;
+            }
+            .sr-obs-pill {
+                margin-top: 0.85rem;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.45rem;
+                width: 100%;
+                padding: 0.56rem 0.9rem;
+                border-radius: 999px;
+                background: #ffffff;
+                color: #121316;
+                font-size: 0.82rem;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                box-sizing: border-box;
             }
             /* Section headings */
             .sr-section-heading {
                 display: flex;
                 align-items: center;
                 gap: 0.62rem;
-                margin: 0.65rem 0 0.75rem 0;
+                margin: 0.75rem 0 0.7rem 0;
+                color: inherit;
             }
             .sr-step-tag {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                padding: 0.2rem 0.56rem;
-                border-radius: 6px;
-                font-size: 0.71rem;
-                font-weight: 750;
+                padding: 0.2rem 0.62rem;
+                border-radius: 999px;
+                font-size: 0.7rem;
+                font-weight: 700;
                 font-family: var(--sr-mono);
-                letter-spacing: 0.05em;
-                background: var(--sr-accent-soft);
-                color: var(--sr-accent-ink);
-                border: 1px solid var(--sr-accent-border);
+                letter-spacing: 0.04em;
+                background: var(--sr-bento-lavender);
+                color: inherit;
+                border: 1px solid rgba(129, 140, 248, 0.40);
             }
             .sr-section-title {
-                font-size: 1.16rem;
+                font-size: 1.14rem;
                 font-weight: 700;
-                letter-spacing: -0.01em;
+                letter-spacing: -0.015em;
                 margin: 0;
+                color: inherit;
             }
             /* Telemetry & file metadata chips */
             .sr-meta-row {
@@ -564,19 +690,19 @@ def _configure_page() -> None:
                 flex-wrap: wrap;
                 gap: 0.42rem;
                 margin-top: 0.25rem;
-                margin-bottom: 0.5rem;
+                margin-bottom: 0.55rem;
                 width: 100%;
                 box-sizing: border-box;
             }
             .sr-meta-chip {
-                font-size: 0.74rem;
+                font-size: 0.73rem;
                 font-family: var(--sr-mono);
                 font-variant-numeric: tabular-nums;
-                padding: 0.2rem 0.54rem;
-                border-radius: 6px;
+                padding: 0.22rem 0.6rem;
+                border-radius: 999px;
                 background: var(--sr-soft-fill);
                 border: 1px solid var(--sr-border);
-                color: var(--sr-ink);
+                color: inherit;
             }
             /* Dashed modern empty-state box inside bordered st.container */
             .sr-empty-box {
@@ -586,77 +712,89 @@ def _configure_page() -> None:
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 0.55rem;
-                border-radius: 9px;
+                gap: 0.6rem;
+                border-radius: 14px;
                 border: 1px dashed var(--sr-border-strong);
-                padding: 1.55rem 1.1rem;
+                padding: 1.65rem 1.15rem;
                 text-align: center;
                 font-size: 0.87rem;
                 line-height: 1.45;
-                color: var(--sr-muted);
+                opacity: 0.78;
+                color: inherit;
                 background: var(--sr-soft-fill);
             }
             .sr-empty-icon {
-                width: 28px;
-                height: 28px;
-                color: var(--sr-accent-ink);
+                width: 30px;
+                height: 30px;
+                color: inherit;
                 opacity: 0.78;
             }
-            /* Static sidebar application shell */
+            /* Obsidian sidebar console (explicitly dark in both Light & Dark config.toml) */
             .sr-brand-box {
                 box-sizing: border-box;
                 width: 100%;
-                padding: 0.85rem 0.95rem;
+                display: flex;
+                align-items: center;
+                gap: 0.7rem;
+                padding: 0.85rem 0.9rem;
+                border-radius: 14px;
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                background: rgba(255, 255, 255, 0.05);
+                margin-bottom: 0.95rem;
+            }
+            .sr-brand-logo {
+                width: 34px;
+                height: 34px;
                 border-radius: 10px;
-                border: 1px solid var(--sr-accent-border);
-                background: linear-gradient(
-                    135deg,
-                    var(--sr-accent-soft) 0%,
-                    var(--sr-soft-fill) 100%
-                );
-                margin-bottom: 0.9rem;
+                background: #ffffff;
+                color: #121316;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
             }
             .sr-brand-title {
-                font-size: 1.04rem;
+                font-size: 0.98rem;
                 font-weight: 750;
-                letter-spacing: -0.01em;
+                color: #f9fafb;
                 margin: 0;
             }
             .sr-brand-sub {
-                font-size: 0.76rem;
-                color: var(--sr-muted);
-                margin-top: 0.18rem;
+                font-size: 0.73rem;
+                color: rgba(243, 244, 246, 0.68);
+                margin-top: 0.12rem;
             }
             .sr-sidebar-label {
-                font-size: 0.7rem;
-                font-weight: 750;
+                font-size: 0.68rem;
+                font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.09em;
-                color: var(--sr-muted);
-                margin: 0.8rem 0 0.42rem 0;
+                letter-spacing: 0.1em;
+                color: rgba(243, 244, 246, 0.56);
+                margin: 0.85rem 0 0.42rem 0;
             }
             .sr-sidebar-card {
                 box-sizing: border-box;
                 width: 100%;
-                padding: 0.68rem 0.85rem;
-                border-radius: 10px;
-                border: 1px solid var(--sr-border);
-                background: var(--sr-surface);
-                box-shadow: var(--sr-shadow-sm);
+                padding: 0.72rem 0.9rem;
+                border-radius: 14px;
+                border: 1px solid rgba(255, 255, 255, 0.09);
+                background: rgba(255, 255, 255, 0.04);
                 margin-bottom: 0.85rem;
+                color: #f3f4f6;
             }
             .sr-sidebar-item {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                font-size: 0.82rem;
-                padding: 0.24rem 0;
+                font-size: 0.81rem;
+                padding: 0.26rem 0;
+                color: rgba(243, 244, 246, 0.86);
             }
             .sr-nav-list {
                 display: flex;
                 flex-direction: column;
-                gap: 0.36rem;
-                margin-bottom: 0.85rem;
+                gap: 0.38rem;
+                margin-bottom: 0.9rem;
                 width: 100%;
                 box-sizing: border-box;
             }
@@ -666,71 +804,57 @@ def _configure_page() -> None:
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0.48rem 0.7rem;
-                border-radius: 8px;
-                border: 1px solid var(--sr-border);
-                background: var(--sr-surface);
-                font-size: 0.82rem;
+                padding: 0.52rem 0.78rem;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.03);
+                color: rgba(243, 244, 246, 0.82);
+                font-size: 0.8rem;
                 font-weight: 500;
                 user-select: none;
             }
             .sr-nav-item-active {
-                border-color: var(--sr-accent-border);
-                background: var(--sr-accent-soft);
+                border-color: rgba(165, 180, 252, 0.50);
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
             }
             .sr-nav-item-done {
-                border-color: var(--sr-ok-border);
-                background: var(--sr-ok-soft);
+                border-color: rgba(52, 211, 153, 0.40);
+                background: rgba(16, 185, 129, 0.14);
+                color: #ecfdf5;
             }
             .sr-nav-left {
                 display: flex;
                 align-items: center;
-                gap: 0.5rem;
+                gap: 0.52rem;
             }
             .sr-nav-num {
-                font-size: 0.69rem;
+                font-size: 0.67rem;
                 font-family: var(--sr-mono);
                 font-weight: 700;
-                padding: 0.1rem 0.38rem;
-                border-radius: 4px;
-                background: var(--sr-soft-fill);
-                border: 1px solid var(--sr-border);
+                padding: 0.1rem 0.4rem;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.14);
             }
             .sr-nav-state {
-                font-size: 0.7rem;
-                font-weight: 650;
-                color: var(--sr-muted);
+                font-size: 0.69rem;
+                font-weight: 600;
+                opacity: 0.86;
             }
-            /* Sleek Streamlit alerts & clean telemetry typography */
             [data-testid="stAlert"] {
-                border-radius: 10px !important;
+                border-radius: 14px !important;
                 border-left-width: 4px !important;
-                box-shadow: var(--sr-shadow-sm);
+                box-shadow: var(--sr-shadow-card);
             }
             [data-testid="stImage"] img {
-                border-radius: 8px;
+                border-radius: 14px;
                 border: 1px solid var(--sr-border);
             }
-            [data-testid="stMetric"] {
-                padding: 0.25rem 0.15rem;
-            }
-            [data-testid="stMetricLabel"] {
-                font-size: 0.81rem;
-                font-weight: 600;
-                color: var(--sr-muted);
-            }
-            [data-testid="stMetricValue"] {
-                font-size: 1.52rem;
-                font-weight: 750;
-                font-variant-numeric: tabular-nums;
-                letter-spacing: -0.02em;
-            }
-            /* Clean monospace formatting for inline code timestamps/IDs */
             .stMarkdown code {
                 font-family: var(--sr-mono);
-                font-size: 0.84em;
-                padding: 0.12rem 0.38rem;
-                border-radius: 5px;
+                font-size: 0.83em;
+                padding: 0.12rem 0.42rem;
+                border-radius: 6px;
                 border: 1px solid var(--sr-border);
             }
         </style>
@@ -881,8 +1005,15 @@ def _render_sidebar(
             st.markdown(
                 """
                 <div class="sr-brand-box">
-                    <div class="sr-brand-title">ServerRack Vision AI</div>
-                    <div class="sr-brand-sub">Data Centre Inspection Console</div>
+                    <div class="sr-brand-logo">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M4 19h3l4-14H8L4 19zm6 0h3l4-14h-3l-4 14zm6 0h3l2-7h-3l-2 7z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="sr-brand-title">ServerRack Vision</div>
+                        <div class="sr-brand-sub">Live Inspection Console</div>
+                    </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -908,7 +1039,7 @@ def _render_sidebar(
                 "4. Click **Stop Monitoring** when finished."
             )
             st.divider()
-            st.caption("Supports **Light** & **Dark** themes via `⋮ → Settings → Theme`.")
+            st.caption("Supports **Light** & **Dark** themes via `⋮ → Theme`.")
         return
 
     status = st.session_state.get("inspection_status", "idle")
@@ -962,8 +1093,15 @@ def _render_sidebar(
         st.markdown(
             """
             <div class="sr-brand-box">
-                <div class="sr-brand-title">ServerRack Vision AI</div>
-                <div class="sr-brand-sub">Data Centre Inspection Console</div>
+                <div class="sr-brand-logo">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M4 19h3l4-14H8L4 19zm6 0h3l4-14h-3l-4 14zm6 0h3l2-7h-3l-2 7z"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="sr-brand-title">ServerRack Vision</div>
+                    <div class="sr-brand-sub">Data Centre Console</div>
+                </div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -995,7 +1133,7 @@ def _render_sidebar(
             "4. Review anomaly metrics and export CSV/JSON reports."
         )
         st.divider()
-        st.caption("Supports **Light** & **Dark** themes via `⋮ → Settings → Theme`.")
+        st.caption("Supports **Light** & **Dark** themes via `⋮ → Theme`.")
 
 
 def _render_header(
@@ -1003,18 +1141,19 @@ def _render_header(
     insp_record: Optional[UploadedImageRecord],
     mode: str = "Image Upload Inspection",
 ) -> None:
-    """Render styled application hero header and live status badge."""
+    """Render mixed-weight minimalist header and capsule status badge."""
     pill_class, pill_text = _get_header_badge_info(ref_record, insp_record, mode=mode)
     st.markdown(
         f"""
         <div class="sr-hero">
             <div>
-                <div class="sr-hero-eyebrow">Data Centre Operations &middot; Visual Inspection</div>
-                <h1 class="sr-hero-title">ServerRack Vision AI</h1>
+                <h1 class="sr-hero-title">
+                    <span class="sr-hero-title-light">ServerRack</span>
+                    <span class="sr-hero-title-bold">Vision AI</span>
+                </h1>
                 <p class="sr-hero-subtitle">
-                    Compare a baseline <strong>Reference</strong> server rack image against a current
-                    <strong>Inspection</strong> image to localize visual changes, review SSIM &amp; anomaly
-                    metrics, and export structured inspection reports.
+                    Compare baseline and inspection server rack imagery with SSIM structural
+                    analysis, live camera monitoring, and structured report exports.
                 </p>
             </div>
             <div>
@@ -1314,10 +1453,12 @@ def _render_visualizations_section(
     with head_c1:
         st.subheader("Visual Inspection Outputs")
     with head_c2:
-        view_mode = st.radio(
+        view_mode = st.segmented_control(
             "Gallery Layout",
             options=["Grid View (All 6)", "Tabbed View"],
-            horizontal=True,
+            default="Grid View (All 6)",
+            selection_mode="single",
+            required=True,
             label_visibility="collapsed",
             key="visual_gallery_layout",
         )
@@ -1465,35 +1606,122 @@ def format_anomaly_metrics(parsed: ParsedDetectionResult) -> dict[str, str]:
     }
 
 
-def _render_metrics_section(parsed: ParsedDetectionResult) -> None:
-    """Render Member 01's anomaly metrics inside bordered KPI cards."""
-    st.subheader("Inspection Metrics Summary")
+def _build_segment_blocks(ratio: float, block_class: str, total: int = 8) -> str:
+    """Render an 8-block segmented progress bar matching the bento reference style."""
+    clamped = max(0.0, min(1.0, ratio))
+    filled = int(round(clamped * total))
+    blocks = []
+    for i in range(total):
+        cls = f"sr-seg-block {block_class}" if i < filled else "sr-seg-block sr-seg-block-empty"
+        blocks.append(f'<div class="{cls}"></div>')
+    return f'<div class="sr-seg-bar">{"".join(blocks)}</div>'
+
+
+def _render_bento_kpi_row(
+    parsed: ParsedDetectionResult,
+    latency_ms: Optional[float] = None,
+) -> None:
+    """Render 3-card bento KPI row: Lavender Score, Ice-Blue SSIM, and Obsidian Status."""
     formatted = format_anomaly_metrics(parsed)
+    score_val = parsed.anomaly_score if parsed.anomaly_score is not None else 0.0
+    ssim_val = parsed.similarity_score if parsed.similarity_score is not None else 0.0
+    area_val = parsed.anomaly_area_percentage if parsed.anomaly_area_percentage is not None else 0.0
 
-    c1, c2, c3, c4 = st.columns(4, gap="medium")
+    score_ratio = max(0.0, min(1.0, score_val / 100.0))
+    ssim_ratio = max(0.0, min(1.0, ssim_val))
+    score_main = f"{score_val:.1f}" if parsed.anomaly_score is not None else "N/A"
+    ssim_main = f"{ssim_val:.4f}" if parsed.similarity_score is not None else "N/A"
+    area_badge = f"{area_val:.1f}% Area" if parsed.anomaly_area_percentage is not None else "Area N/A"
+    regions_badge = f"{formatted['suspicious_regions']} Region(s)"
+
+    score_blocks = _build_segment_blocks(score_ratio, "sr-seg-block-lav")
+    ssim_blocks = _build_segment_blocks(ssim_ratio, "sr-seg-block-ice")
+
+    extra_line = (
+        f"Check latency: {latency_ms:.0f} ms · " if latency_ms is not None else ""
+    ) + html.escape(formatted["status_description"])
+
+    c1, c2, c3 = st.columns([1.05, 1.05, 0.95], gap="medium")
     with c1:
-        with st.container(border=True):
-            st.metric("Anomaly Score", formatted["anomaly_score"])
+        st.markdown(
+            f"""
+            <div class="sr-bento-card sr-bento-lavender">
+                <div class="sr-bento-top">
+                    <span class="sr-bento-label-wrap">
+                        <span class="sr-bento-icon-circle">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                            </svg>
+                        </span>
+                        Anomaly Score
+                    </span>
+                    <span class="sr-bento-badge">{html.escape(area_badge)}</span>
+                </div>
+                <div class="sr-bento-value-row">
+                    <span class="sr-bento-value">{html.escape(score_main)}</span>
+                    <span class="sr-bento-denom">/ 100</span>
+                </div>
+                {score_blocks}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with c2:
-        with st.container(border=True):
-            st.metric("SSIM Score", formatted["ssim_score"])
+        st.markdown(
+            f"""
+            <div class="sr-bento-card sr-bento-ice">
+                <div class="sr-bento-top">
+                    <span class="sr-bento-label-wrap">
+                        <span class="sr-bento-icon-circle">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="17 1 21 5 17 9"></polyline>
+                                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                                <polyline points="7 23 3 19 7 15"></polyline>
+                                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                            </svg>
+                        </span>
+                        SSIM Similarity
+                    </span>
+                    <span class="sr-bento-badge">{html.escape(regions_badge)}</span>
+                </div>
+                <div class="sr-bento-value-row">
+                    <span class="sr-bento-value">{html.escape(ssim_main)}</span>
+                    <span class="sr-bento-denom">/ 1.0000</span>
+                </div>
+                {ssim_blocks}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with c3:
-        with st.container(border=True):
-            st.metric("Suspicious Regions", formatted["suspicious_regions"])
-    with c4:
-        with st.container(border=True):
-            st.metric("Final Inspection Status", formatted["final_status"])
+        st.markdown(
+            f"""
+            <div class="sr-bento-card sr-bento-obsidian">
+                <div class="sr-bento-top">
+                    <h3 class="sr-obs-title">Status:<br>{html.escape(formatted['final_status'])}</h3>
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="3" width="8" height="8" rx="2.5" fill="#60A5FA"/>
+                        <rect x="13" y="3" width="8" height="8" rx="2.5" fill="#34D399"/>
+                        <rect x="3" y="13" width="8" height="8" rx="2.5" fill="#F472B6"/>
+                        <rect x="13" y="13" width="8" height="8" rx="2.5" fill="#FBBF24"/>
+                    </svg>
+                </div>
+                <div class="sr-obs-sub">{extra_line}</div>
+                <div class="sr-obs-pill">
+                    <span>Regions Localized: {html.escape(formatted['suspicious_regions'])}</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    status_upper = formatted["final_status"].upper()
-    desc = formatted["status_description"]
-    if status_upper == "NORMAL":
-        st.success(f"**Status — {formatted['final_status']}:** {desc}")
-    elif status_upper == "REVIEW REQUIRED":
-        st.warning(f"**Status — {formatted['final_status']}:** {desc}")
-    elif status_upper == "HIGH ANOMALY":
-        st.error(f"**Status — {formatted['final_status']}:** {desc}")
-    else:
-        st.info(f"**Status — {formatted['final_status']}:** {desc}")
+
+def _render_metrics_section(parsed: ParsedDetectionResult) -> None:
+    """Render Member 01's anomaly metrics inside bento KPI cards."""
+    st.subheader("Inspection Metrics Summary")
+    _render_bento_kpi_row(parsed)
+    st.markdown("")
 
     if parsed.bounding_boxes:
         with st.expander(
@@ -1716,7 +1944,7 @@ def _render_live_monitor_body(monitor: Any) -> None:
                 msg = (
                     "Warming up camera feed..."
                     if state.is_running
-                    else "Click Start Automatic Monitoring to begin live video monitoring."
+                    else "Click Start Monitoring to begin live video monitoring."
                 )
                 _render_empty_state(msg, icon="camera")
 
@@ -1743,7 +1971,7 @@ def _render_live_monitor_body(monitor: Any) -> None:
                 empty_ref_msg = (
                     "Warming up camera auto-exposure — baseline will be captured automatically in ~1–2s..."
                     if state.is_warming_up
-                    else "No baseline set. Click Start Automatic Monitoring (auto-captures baseline) or upload a reference image."
+                    else "No baseline set. Click Start Monitoring (auto-captures baseline) or upload a reference image."
                 )
                 _render_empty_state(empty_ref_msg, icon="baseline")
 
@@ -1754,11 +1982,11 @@ def _render_live_monitor_body(monitor: Any) -> None:
     if snap is None:
         with st.container(border=True):
             if not state.is_running:
-                st.info("Click **Start Automatic Monitoring** to open the camera, capture a baseline, and begin continuous inspection.")
+                st.info("Click **Start Monitoring** to open the camera, capture a baseline, and begin continuous inspection.")
             elif state.is_warming_up:
                 st.info("Camera active — warming up auto-exposure and automatically capturing Reference Baseline...")
             elif state.reference_bgr is None:
-                st.info("Camera is active — click **Re-Capture Baseline** (or upload a baseline) to begin checks.")
+                st.info("Camera is active — click **Reset Baseline** (or upload a baseline) to begin checks.")
             else:
                 st.info("Baseline set — running first automatic inspection pass...")
         return
@@ -1772,22 +2000,8 @@ def _render_live_monitor_body(monitor: Any) -> None:
     parsed = parse_detection_result(snap.result)
     formatted = format_anomaly_metrics(parsed)
 
-    c1, c2, c3, c4, c5 = st.columns(5, gap="medium")
-    with c1:
-        with st.container(border=True):
-            st.metric("Anomaly Score", formatted["anomaly_score"])
-    with c2:
-        with st.container(border=True):
-            st.metric("SSIM Score", formatted["ssim_score"])
-    with c3:
-        with st.container(border=True):
-            st.metric("Suspicious Regions", formatted["suspicious_regions"])
-    with c4:
-        with st.container(border=True):
-            st.metric("Inspection Status", formatted["final_status"])
-    with c5:
-        with st.container(border=True):
-            st.metric("Check Latency", f"{snap.latency_ms:.0f} ms")
+    _render_bento_kpi_row(parsed, latency_ms=snap.latency_ms)
+    st.markdown("")
 
     if snap.confirmed_alert:
         st.error(f"**CONFIRMED ALERT:** {snap.alert_message}")
@@ -1981,10 +2195,10 @@ def _render_live_camera_mode() -> None:
                 auto_save_alert_reports=bool(auto_save_alerts),
             )
 
-        b1, b2, b3, b4 = st.columns(4, gap="medium")
+        b1, b2, b3, b4 = st.columns(4, gap="medium", vertical_alignment="center")
         with b1:
             start_clicked = st.button(
-                "Start Automatic Monitoring",
+                "Start Monitoring",
                 type="primary",
                 disabled=is_running,
                 use_container_width=True,
@@ -1999,14 +2213,14 @@ def _render_live_camera_mode() -> None:
             )
         with b3:
             capture_ref_clicked = st.button(
-                "Re-Capture Baseline",
+                "Reset Baseline",
                 disabled=not is_running,
                 use_container_width=True,
                 key="live_capture_ref_btn",
             )
         with b4:
             save_ref_clicked = st.button(
-                "Save Baseline to Disk",
+                "Save Baseline",
                 disabled=(monitor is None or monitor.get_state().reference_bgr is None),
                 use_container_width=True,
                 key="live_save_ref_btn",
@@ -2113,7 +2327,7 @@ def _render_live_camera_mode() -> None:
     if monitor is None:
         with st.container(border=True):
             _render_empty_state(
-                "Select a webcam or stream source above and click Start Automatic Monitoring — "
+                "Select a webcam or stream source above and click Start Monitoring — "
                 "the camera will warm up, capture a baseline automatically, and monitor continuously.",
                 icon="camera",
             )

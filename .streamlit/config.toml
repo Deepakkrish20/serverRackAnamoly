@@ -1,45 +1,50 @@
 [client]
-toolbarMode = "minimal"
+toolbarMode = "auto"
 
 [browser]
 gatherUsageStats = false
 
 [theme]
+base = "light"
 font = "sans-serif"
 codeFont = "monospace"
 
 [theme.light]
-primaryColor = "#2563EB"
-backgroundColor = "#F8FAFC"
+primaryColor = "#121316"
+backgroundColor = "#F9FAFC"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
-borderColor = "#E2E8F0"
-baseRadius = "0.5rem"
-buttonRadius = "0.5rem"
+textColor = "#111827"
+borderColor = "#E6E8EF"
+baseRadius = "1rem"
+buttonRadius = "9999px"
 showWidgetBorder = true
 
 [theme.light.sidebar]
-primaryColor = "#2563EB"
-backgroundColor = "#F1F5F9"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#0F172A"
-borderColor = "#E2E8F0"
+primaryColor = "#A5B4FC"
+backgroundColor = "#121316"
+secondaryBackgroundColor = "#1C1E24"
+textColor = "#F3F4F6"
+borderColor = "#262932"
+baseRadius = "0.75rem"
+buttonRadius = "9999px"
 showWidgetBorder = true
 
 [theme.dark]
-primaryColor = "#3B82F6"
-backgroundColor = "#0B1120"
-secondaryBackgroundColor = "#111827"
-textColor = "#F1F5F9"
-borderColor = "#1E293B"
-baseRadius = "0.5rem"
-buttonRadius = "0.5rem"
+primaryColor = "#818CF8"
+backgroundColor = "#0E1015"
+secondaryBackgroundColor = "#161922"
+textColor = "#F3F4F6"
+borderColor = "#242836"
+baseRadius = "1rem"
+buttonRadius = "9999px"
 showWidgetBorder = true
 
 [theme.dark.sidebar]
-primaryColor = "#3B82F6"
-backgroundColor = "#0F172A"
-secondaryBackgroundColor = "#1E293B"
-textColor = "#F1F5F9"
-borderColor = "#1E293B"
+primaryColor = "#818CF8"
+backgroundColor = "#090A0E"
+secondaryBackgroundColor = "#141720"
+textColor = "#F3F4F6"
+borderColor = "#1F2330"
+baseRadius = "0.75rem"
+buttonRadius = "9999px"
 showWidgetBorder = true
