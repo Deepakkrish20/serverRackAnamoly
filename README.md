@@ -73,7 +73,8 @@ ServerRackVisionAI/
 │   ├── image_alignment.py        # Feature-based / homography alignment
 │   ├── anomaly_detection.py      # SSIM and difference-based anomaly scoring
 │   ├── visualization.py          # Anomaly overlays, bounding boxes, and heatmaps
-│   └── report_generator.py       # Inspection report creation and export
+│   ├── report_generation.py      # CSV and JSON inspection report export
+│   └── live_camera.py            # Thread-safe, lag-free live camera monitoring
 │
 ├── dataset/                      # Input image storage
 │   ├── normal/                   # Reference normal-condition rack images
@@ -86,7 +87,10 @@ ServerRackVisionAI/
 ├── tests/                        # Unit and integration tests
 │   ├── test_preprocessing.py
 │   ├── test_alignment.py
-│   └── test_anomaly_detection.py
+│   ├── test_anomaly_detection.py
+│   ├── test_dashboard.py
+│   ├── test_report_generation.py
+│   └── test_live_camera.py
 │
 ├── venv/                         # Local Python virtual environment (ignored by Git)
 ├── requirements.txt              # Pinned Python package dependencies
@@ -260,10 +264,24 @@ Implemented in `modules/anomaly_detection.py` (and re-exported from `modules/__i
 
 ---
 
-## 11. Development Roadmap
+## 11. Live Camera Monitoring Mode (`modules/live_camera.py`)
+
+In addition to manual image uploads, `app.py` includes a fully automated **Live Camera Monitoring** mode designed for responsive, lag-free local operation:
+
+- **One-Click Full Automation**:
+  - Clicking **Start Automatic Monitoring** opens the camera stream, waits briefly for auto-exposure warm-up (`1.2s`), **automatically captures the baseline reference** (or loads a saved baseline from `dataset/normal/live_baseline.png` if enabled), and continuously runs background inspections.
+- **Decoupled Lag-Free Architecture**:
+  - `LiveCameraStream` runs a dedicated OpenCV capture thread (`cv2.CAP_DSHOW` on Windows for webcam indices, plus RTSP/HTTP stream URL support) that drains incoming frames continuously and retains only the freshest frame (`CAP_PROP_BUFFERSIZE=1`).
+  - `LiveInspectionMonitor` runs `detect_anomalies()` in a separate background worker thread on a configurable interval (`1.0s`–`10.0s`, default `2.5s`) so heavy CV computation never stutters the live video preview.
+  - `@st.fragment(run_every=0.35)` updates only the live viewport in Streamlit without reloading the full page.
+- **Alert Confirmation & Auto-Export**: Tracks consecutive anomaly detections (`confirmation_frames`, default `2`) before raising a confirmed alert banner and automatically saving CSV, JSON, and highlighted PNG evidence files into `output/` (with configurable cooldown).
+
+---
+
+## 12. Development Roadmap
 
 - **Phase 1: Project Setup (Completed)** — Repository structure, virtual environment, dependency installation, `.gitignore`, documentation, and initial Streamlit application.
 - **Phase 2: Image Preprocessing & Alignment (Completed)** — Image validation, aspect-ratio-preserving resizing, noise reduction, CLAHE/contrast normalization, and ORB + RANSAC alignment with geometric safeguards.
 - **Phase 3: Anomaly Detection Engine (Completed — Modules 01–05)** — SSIM (`Module 01`), pixel difference (`Module 02`), combined anomaly mask & localization (`Module 03`), scoring & visualizations (`Module 04`), and unified `detect_anomalies()` pipeline (`Module 05`).
-- **Phase 4: Visualization & Reporting** — Build visual highlight overlays and automated CSV/JSON/summary inspection report generation.
-- **Phase 5: Dashboard Integration & Testing** — Connect all modules into the Streamlit dashboard, expand unit tests in `tests/`, and validate on sample rack datasets.
+- **Phase 4: Visualization & Reporting (Completed)** — Visual highlight overlays and structured CSV/JSON inspection report generation (`modules/report_generation.py`).
+- **Phase 5: Dashboard Integration & Live Monitoring (Completed)** — Full Streamlit dashboard (`app.py`) supporting both Image Upload Inspection and lag-free Live Camera Monitoring (`modules/live_camera.py`).

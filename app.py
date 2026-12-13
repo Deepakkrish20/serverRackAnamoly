@@ -264,11 +264,15 @@ def _init_upload_session_state() -> None:
         st.session_state.setdefault(f"{slot}_upload_signature", None)
         st.session_state.setdefault(f"{slot}_uploader_had_file", False)
 
+    st.session_state.setdefault("dashboard_mode", "Image Upload Inspection")
     st.session_state.setdefault("inspection_status", "idle")
     st.session_state.setdefault("inspection_result", None)
     st.session_state.setdefault("parsed_inspection_result", None)
     st.session_state.setdefault("inspection_error", None)
     st.session_state.setdefault("inspection_metadata", None)
+    st.session_state.setdefault("live_monitor", None)
+    st.session_state.setdefault("live_camera_error", None)
+    st.session_state.setdefault("live_reference_upload_sig", None)
 
 
 def _sync_uploaded_slot(slot: str, uploaded_file: Any) -> None:
@@ -389,7 +393,7 @@ def run_inspection(
 
 
 def _configure_page() -> None:
-    """Configure Streamlit page metadata and clean enterprise application styling."""
+    """Configure Streamlit page metadata and adaptive Light/Dark enterprise styling."""
     st.set_page_config(
         page_title="ServerRack Vision AI",
         page_icon="🖥️",
@@ -399,13 +403,37 @@ def _configure_page() -> None:
     st.markdown(
         """
         <style>
+            :root {
+                --sr-surface: var(--secondary-background-color, rgba(148, 163, 184, 0.08));
+                --sr-canvas: var(--background-color, transparent);
+                --sr-ink: var(--text-color, inherit);
+                --sr-accent: var(--primary-color, #2563eb);
+                --sr-border: color-mix(in srgb, var(--sr-ink) 13%, transparent);
+                --sr-border-strong: color-mix(in srgb, var(--sr-ink) 22%, transparent);
+                --sr-muted: color-mix(in srgb, var(--sr-ink) 66%, transparent);
+                --sr-soft-fill: color-mix(in srgb, var(--sr-ink) 4%, transparent);
+                --sr-accent-soft: color-mix(in srgb, var(--sr-accent) 12%, transparent);
+                --sr-accent-border: color-mix(in srgb, var(--sr-accent) 34%, transparent);
+                --sr-accent-ink: color-mix(in srgb, var(--sr-accent) 82%, var(--sr-ink));
+                --sr-ok-soft: color-mix(in srgb, #10b981 14%, transparent);
+                --sr-ok-border: color-mix(in srgb, #10b981 38%, transparent);
+                --sr-ok-ink: color-mix(in srgb, #10b981 68%, var(--sr-ink));
+                --sr-warn-soft: color-mix(in srgb, #f59e0b 15%, transparent);
+                --sr-warn-border: color-mix(in srgb, #f59e0b 40%, transparent);
+                --sr-warn-ink: color-mix(in srgb, #d97706 68%, var(--sr-ink));
+                --sr-err-soft: color-mix(in srgb, #ef4444 14%, transparent);
+                --sr-err-border: color-mix(in srgb, #ef4444 38%, transparent);
+                --sr-err-ink: color-mix(in srgb, #ef4444 70%, var(--sr-ink));
+                --sr-shadow-sm: 0 1px 3px color-mix(in srgb, var(--sr-ink) 7%, transparent);
+                --sr-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            }
             [data-testid="stMainBlockContainer"],
             .block-container {
-                padding-top: 4.25rem;
+                padding-top: 2.35rem;
                 padding-bottom: 3rem;
                 padding-left: 2rem;
                 padding-right: 2rem;
-                max-width: 1240px;
+                max-width: 1280px;
                 box-sizing: border-box;
             }
             /* Ensure cards and columns align cleanly without clipping */
@@ -414,6 +442,12 @@ def _configure_page() -> None:
             [data-testid="stVerticalBlockBorderWrapper"] {
                 box-sizing: border-box;
                 max-width: 100%;
+            }
+            /* Subtle elevated surface for bordered containers across Light & Dark */
+            [data-testid="stVerticalBlockBorderWrapper"] > div {
+                border-color: var(--sr-border) !important;
+                border-radius: 10px !important;
+                box-shadow: var(--sr-shadow-sm);
             }
             /* Hero header bar */
             .sr-hero {
@@ -424,163 +458,191 @@ def _configure_page() -> None:
                 justify-content: space-between;
                 align-items: center;
                 gap: 1rem;
-                padding: 1.35rem 1.5rem;
-                border-radius: 10px;
-                border: 1px solid rgba(148, 163, 184, 0.28);
+                padding: 1.3rem 1.5rem;
+                border-radius: 12px;
+                border: 1px solid var(--sr-border);
                 background: linear-gradient(
                     135deg,
-                    rgba(37, 99, 235, 0.10) 0%,
-                    rgba(15, 23, 42, 0.04) 100%
+                    color-mix(in srgb, var(--sr-accent) 11%, var(--sr-surface)) 0%,
+                    var(--sr-surface) 100%
                 );
-                margin-top: 0.25rem;
-                margin-bottom: 1.35rem;
+                box-shadow: var(--sr-shadow-sm);
+                margin-top: 0.2rem;
+                margin-bottom: 1.15rem;
             }
             .sr-hero-eyebrow {
                 font-size: 0.72rem;
                 font-weight: 700;
-                letter-spacing: 0.09em;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
-                color: #60a5fa;
-                margin-bottom: 0.25rem;
+                color: var(--sr-accent-ink);
+                margin-bottom: 0.28rem;
             }
             .sr-hero-title {
-                font-size: 1.75rem;
+                font-size: 1.72rem;
                 font-weight: 750;
-                line-height: 1.2;
+                letter-spacing: -0.02em;
+                line-height: 1.18;
                 margin: 0 0 0.35rem 0;
             }
             .sr-hero-subtitle {
-                font-size: 0.92rem;
-                opacity: 0.84;
+                font-size: 0.91rem;
+                color: var(--sr-muted);
                 margin: 0;
                 max-width: 760px;
-                line-height: 1.45;
+                line-height: 1.48;
             }
             /* Status pills */
             .sr-pill {
                 display: inline-flex;
                 align-items: center;
                 gap: 0.45rem;
-                padding: 0.38rem 0.85rem;
+                padding: 0.4rem 0.9rem;
                 border-radius: 999px;
                 font-size: 0.78rem;
-                font-weight: 600;
-                letter-spacing: 0.02em;
+                font-weight: 650;
+                letter-spacing: 0.015em;
                 border: 1px solid transparent;
                 white-space: nowrap;
+                font-variant-numeric: tabular-nums;
             }
             .sr-pill-idle {
-                background: rgba(100, 116, 139, 0.14);
-                border-color: rgba(148, 163, 184, 0.32);
+                background: var(--sr-soft-fill);
+                border-color: var(--sr-border-strong);
+                color: var(--sr-muted);
             }
             .sr-pill-ready {
-                background: rgba(37, 99, 235, 0.15);
-                border-color: rgba(59, 130, 246, 0.45);
-                color: #60a5fa;
+                background: var(--sr-accent-soft);
+                border-color: var(--sr-accent-border);
+                color: var(--sr-accent-ink);
             }
             .sr-pill-ok {
-                background: rgba(16, 185, 129, 0.15);
-                border-color: rgba(16, 185, 129, 0.45);
-                color: #34d399;
+                background: var(--sr-ok-soft);
+                border-color: var(--sr-ok-border);
+                color: var(--sr-ok-ink);
             }
             .sr-pill-warn {
-                background: rgba(245, 158, 11, 0.16);
-                border-color: rgba(245, 158, 11, 0.45);
-                color: #fbbf24;
+                background: var(--sr-warn-soft);
+                border-color: var(--sr-warn-border);
+                color: var(--sr-warn-ink);
             }
             .sr-pill-err {
-                background: rgba(239, 68, 68, 0.15);
-                border-color: rgba(239, 68, 68, 0.45);
-                color: #f87171;
+                background: var(--sr-err-soft);
+                border-color: var(--sr-err-border);
+                color: var(--sr-err-ink);
             }
             /* Section headings */
             .sr-section-heading {
                 display: flex;
                 align-items: center;
-                gap: 0.6rem;
-                margin: 0.5rem 0 0.75rem 0;
+                gap: 0.62rem;
+                margin: 0.65rem 0 0.75rem 0;
             }
             .sr-step-tag {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                padding: 0.18rem 0.55rem;
+                padding: 0.2rem 0.56rem;
                 border-radius: 6px;
-                font-size: 0.72rem;
-                font-weight: 700;
+                font-size: 0.71rem;
+                font-weight: 750;
+                font-family: var(--sr-mono);
                 letter-spacing: 0.05em;
-                background: rgba(59, 130, 246, 0.14);
-                color: #60a5fa;
-                border: 1px solid rgba(59, 130, 246, 0.30);
+                background: var(--sr-accent-soft);
+                color: var(--sr-accent-ink);
+                border: 1px solid var(--sr-accent-border);
             }
             .sr-section-title {
-                font-size: 1.2rem;
+                font-size: 1.16rem;
                 font-weight: 700;
+                letter-spacing: -0.01em;
                 margin: 0;
             }
-            /* File metadata chips */
+            /* Telemetry & file metadata chips */
             .sr-meta-row {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 0.4rem;
+                gap: 0.42rem;
                 margin-top: 0.25rem;
-                margin-bottom: 0.45rem;
+                margin-bottom: 0.5rem;
                 width: 100%;
                 box-sizing: border-box;
             }
             .sr-meta-chip {
-                font-size: 0.75rem;
-                padding: 0.16rem 0.5rem;
+                font-size: 0.74rem;
+                font-family: var(--sr-mono);
+                font-variant-numeric: tabular-nums;
+                padding: 0.2rem 0.54rem;
                 border-radius: 6px;
-                background: rgba(148, 163, 184, 0.12);
-                border: 1px solid rgba(148, 163, 184, 0.24);
+                background: var(--sr-soft-fill);
+                border: 1px solid var(--sr-border);
+                color: var(--sr-ink);
             }
-            /* Subtle inner placeholder inside bordered st.container */
+            /* Dashed modern empty-state box inside bordered st.container */
             .sr-empty-box {
                 box-sizing: border-box;
                 width: 100%;
-                border-radius: 8px;
-                padding: 1.15rem 1rem;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 0.55rem;
+                border-radius: 9px;
+                border: 1px dashed var(--sr-border-strong);
+                padding: 1.55rem 1.1rem;
                 text-align: center;
-                font-size: 0.88rem;
+                font-size: 0.87rem;
+                line-height: 1.45;
+                color: var(--sr-muted);
+                background: var(--sr-soft-fill);
+            }
+            .sr-empty-icon {
+                width: 28px;
+                height: 28px;
+                color: var(--sr-accent-ink);
                 opacity: 0.78;
-                background: rgba(148, 163, 184, 0.07);
             }
             /* Static sidebar application shell */
             .sr-brand-box {
                 box-sizing: border-box;
                 width: 100%;
-                padding: 0.75rem 0.85rem;
+                padding: 0.85rem 0.95rem;
                 border-radius: 10px;
-                border: 1px solid rgba(148, 163, 184, 0.22);
-                background: rgba(37, 99, 235, 0.08);
-                margin-bottom: 0.85rem;
+                border: 1px solid var(--sr-accent-border);
+                background: linear-gradient(
+                    135deg,
+                    var(--sr-accent-soft) 0%,
+                    var(--sr-soft-fill) 100%
+                );
+                margin-bottom: 0.9rem;
             }
             .sr-brand-title {
-                font-size: 1.02rem;
+                font-size: 1.04rem;
                 font-weight: 750;
+                letter-spacing: -0.01em;
                 margin: 0;
             }
             .sr-brand-sub {
                 font-size: 0.76rem;
-                opacity: 0.78;
-                margin-top: 0.15rem;
+                color: var(--sr-muted);
+                margin-top: 0.18rem;
             }
             .sr-sidebar-label {
-                font-size: 0.71rem;
-                font-weight: 700;
+                font-size: 0.7rem;
+                font-weight: 750;
                 text-transform: uppercase;
-                letter-spacing: 0.08em;
-                opacity: 0.65;
-                margin: 0.75rem 0 0.4rem 0;
+                letter-spacing: 0.09em;
+                color: var(--sr-muted);
+                margin: 0.8rem 0 0.42rem 0;
             }
             .sr-sidebar-card {
                 box-sizing: border-box;
                 width: 100%;
-                padding: 0.65rem 0.85rem;
-                border-radius: 9px;
-                border: 1px solid rgba(148, 163, 184, 0.22);
-                background: rgba(148, 163, 184, 0.06);
+                padding: 0.68rem 0.85rem;
+                border-radius: 10px;
+                border: 1px solid var(--sr-border);
+                background: var(--sr-surface);
+                box-shadow: var(--sr-shadow-sm);
                 margin-bottom: 0.85rem;
             }
             .sr-sidebar-item {
@@ -588,12 +650,12 @@ def _configure_page() -> None:
                 justify-content: space-between;
                 align-items: center;
                 font-size: 0.82rem;
-                padding: 0.22rem 0;
+                padding: 0.24rem 0;
             }
             .sr-nav-list {
                 display: flex;
                 flex-direction: column;
-                gap: 0.35rem;
+                gap: 0.36rem;
                 margin-bottom: 0.85rem;
                 width: 100%;
                 box-sizing: border-box;
@@ -604,21 +666,21 @@ def _configure_page() -> None:
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 0.48rem 0.68rem;
+                padding: 0.48rem 0.7rem;
                 border-radius: 8px;
-                border: 1px solid rgba(148, 163, 184, 0.18);
-                background: rgba(148, 163, 184, 0.05);
+                border: 1px solid var(--sr-border);
+                background: var(--sr-surface);
                 font-size: 0.82rem;
                 font-weight: 500;
                 user-select: none;
             }
             .sr-nav-item-active {
-                border-color: rgba(59, 130, 246, 0.42);
-                background: rgba(37, 99, 235, 0.12);
+                border-color: var(--sr-accent-border);
+                background: var(--sr-accent-soft);
             }
             .sr-nav-item-done {
-                border-color: rgba(16, 185, 129, 0.34);
-                background: rgba(16, 185, 129, 0.08);
+                border-color: var(--sr-ok-border);
+                background: var(--sr-ok-soft);
             }
             .sr-nav-left {
                 display: flex;
@@ -626,36 +688,82 @@ def _configure_page() -> None:
                 gap: 0.5rem;
             }
             .sr-nav-num {
-                font-size: 0.7rem;
+                font-size: 0.69rem;
+                font-family: var(--sr-mono);
                 font-weight: 700;
                 padding: 0.1rem 0.38rem;
                 border-radius: 4px;
-                background: rgba(148, 163, 184, 0.16);
-                opacity: 0.9;
+                background: var(--sr-soft-fill);
+                border: 1px solid var(--sr-border);
             }
             .sr-nav-state {
                 font-size: 0.7rem;
-                font-weight: 600;
-                opacity: 0.8;
+                font-weight: 650;
+                color: var(--sr-muted);
+            }
+            /* Sleek Streamlit alerts & clean telemetry typography */
+            [data-testid="stAlert"] {
+                border-radius: 10px !important;
+                border-left-width: 4px !important;
+                box-shadow: var(--sr-shadow-sm);
             }
             [data-testid="stImage"] img {
                 border-radius: 8px;
-                border: 1px solid rgba(148, 163, 184, 0.22);
+                border: 1px solid var(--sr-border);
             }
             [data-testid="stMetric"] {
                 padding: 0.25rem 0.15rem;
             }
             [data-testid="stMetricLabel"] {
-                font-size: 0.82rem;
+                font-size: 0.81rem;
                 font-weight: 600;
-                opacity: 0.82;
+                color: var(--sr-muted);
             }
             [data-testid="stMetricValue"] {
-                font-size: 1.55rem;
-                font-weight: 700;
+                font-size: 1.52rem;
+                font-weight: 750;
+                font-variant-numeric: tabular-nums;
+                letter-spacing: -0.02em;
+            }
+            /* Clean monospace formatting for inline code timestamps/IDs */
+            .stMarkdown code {
+                font-family: var(--sr-mono);
+                font-size: 0.84em;
+                padding: 0.12rem 0.38rem;
+                border-radius: 5px;
+                border: 1px solid var(--sr-border);
             }
         </style>
         """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_empty_state(message: str, icon: str = "image") -> None:
+    """Render a modern dashed empty-state box with an adaptive SVG icon."""
+    svg_paths = {
+        "image": (
+            '<rect x="3" y="5" width="18" height="14" rx="2" ry="2"></rect>'
+            '<circle cx="8.5" cy="10" r="1.5"></circle>'
+            '<polyline points="21 15 16 10 5 19"></polyline>'
+        ),
+        "camera": (
+            '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>'
+            '<circle cx="12" cy="13" r="4"></circle>'
+        ),
+        "baseline": (
+            '<path d="M12 2L2 7l10 5 10-5-10-5z"></path>'
+            '<path d="M2 17l10 5 10-5"></path>'
+            '<path d="M2 12l10 5 10-5"></path>'
+        ),
+    }
+    inner_svg = svg_paths.get(icon, svg_paths["image"])
+    st.markdown(
+        f'<div class="sr-empty-box">'
+        f'<svg class="sr-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        f'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{inner_svg}</svg>'
+        f"<span>{html.escape(message)}</span>"
+        f"</div>",
         unsafe_allow_html=True,
     )
 
@@ -693,8 +801,29 @@ def _render_file_meta_chips(record: UploadedImageRecord) -> None:
 def _get_header_badge_info(
     ref_record: Optional[UploadedImageRecord],
     insp_record: Optional[UploadedImageRecord],
+    mode: str = "Image Upload Inspection",
 ) -> tuple[str, str]:
     """Return CSS class and label for the top workflow status pill."""
+    if mode == "Live Camera Monitoring":
+        monitor = st.session_state.get("live_monitor")
+        if monitor is not None and monitor.is_running:
+            state = monitor.get_state()
+            snap = state.latest_snapshot
+            if snap is not None:
+                if snap.confirmed_alert:
+                    return "sr-pill-err", f"Live Alert · {snap.effective_status}"
+                if snap.effective_status == "NORMAL":
+                    return "sr-pill-ok", "Live Monitoring · NORMAL"
+                if snap.effective_status in ("ALIGNMENT FAILED", "ERROR"):
+                    return "sr-pill-err", f"Live · {snap.effective_status}"
+                return "sr-pill-warn", f"Live · {snap.effective_status}"
+            if state.is_warming_up:
+                return "sr-pill-ready", "Live · Warming Up & Capturing Baseline"
+            if state.reference_bgr is not None:
+                return "sr-pill-ready", "Live Camera Active · Analyzing"
+            return "sr-pill-ready", "Live Camera Active · Set Reference"
+        return "sr-pill-idle", "Live Camera Standby"
+
     status = st.session_state.get("inspection_status", "idle")
     parsed: Optional[ParsedDetectionResult] = st.session_state.get("parsed_inspection_result")
     if status == "completed" and parsed is not None and parsed.success:
@@ -716,8 +845,72 @@ def _get_header_badge_info(
 def _render_sidebar(
     ref_record: Optional[UploadedImageRecord],
     insp_record: Optional[UploadedImageRecord],
+    mode: str = "Image Upload Inspection",
 ) -> None:
     """Render a static, application-style left sidebar with live pipeline progress."""
+    if mode == "Live Camera Monitoring":
+        monitor = st.session_state.get("live_monitor")
+        state = monitor.get_state() if monitor is not None else None
+        cam_running = bool(state and state.is_running)
+        has_ref = bool(state and state.reference_bgr is not None)
+        snap = state.latest_snapshot if state is not None else None
+        live_status = snap.effective_status if snap is not None else "Standby"
+
+        live_steps = [
+            ("01", "Camera Feed", "Active" if cam_running else "Stopped", "done" if cam_running else "active"),
+            ("02", "Reference Baseline", "Set" if has_ref else "Pending", "done" if has_ref else ("active" if cam_running else "idle")),
+            ("03", "Auto Inspection", live_status if snap else ("Running" if (cam_running and has_ref) else "Idle"), "done" if (snap and snap.effective_status == "NORMAL") else ("active" if (cam_running and has_ref) else "idle")),
+            ("04", "Report Export", "Ready" if (snap and snap.result and snap.result.get("success")) else "Locked", "done" if (snap and snap.result and snap.result.get("success")) else "idle"),
+        ]
+        live_nav_html = []
+        for num, label, state_text, state_kind in live_steps:
+            cls = "sr-nav-item"
+            if state_kind == "done":
+                cls += " sr-nav-item-done"
+            elif state_kind == "active":
+                cls += " sr-nav-item-active"
+            live_nav_html.append(
+                f'<div class="{cls}">'
+                f'<span class="sr-nav-left"><span class="sr-nav-num">{html.escape(num)}</span>'
+                f'<span>{html.escape(label)}</span></span>'
+                f'<span class="sr-nav-state">{html.escape(state_text)}</span>'
+                f"</div>"
+            )
+
+        with st.sidebar:
+            st.markdown(
+                """
+                <div class="sr-brand-box">
+                    <div class="sr-brand-title">ServerRack Vision AI</div>
+                    <div class="sr-brand-sub">Data Centre Inspection Console</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.markdown('<div class="sr-sidebar-label">Live Session</div>', unsafe_allow_html=True)
+            st.markdown(
+                f"""
+                <div class="sr-sidebar-card">
+                    <div class="sr-sidebar-item"><span>Mode</span><strong>Live Camera</strong></div>
+                    <div class="sr-sidebar-item"><span>Stream</span><strong>{"Running" if cam_running else "Stopped"}</strong></div>
+                    <div class="sr-sidebar-item"><span>Baseline</span><strong>{"Captured" if has_ref else "Unset"}</strong></div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.markdown('<div class="sr-sidebar-label">Live Pipeline</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="sr-nav-list">{"".join(live_nav_html)}</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sr-sidebar-label">Live Guide</div>', unsafe_allow_html=True)
+            st.caption(
+                "1. Click **Start Automatic Monitoring** (camera opens and captures baseline automatically after warm-up).\n\n"
+                "2. Periodic inspections run continuously in the background without video lag.\n\n"
+                "3. Confirmed alerts automatically save CSV, JSON, and PNG snapshots to `output/`.\n\n"
+                "4. Click **Stop Monitoring** when finished."
+            )
+            st.divider()
+            st.caption("Supports **Light** & **Dark** themes via `⋮ → Settings → Theme`.")
+        return
+
     status = st.session_state.get("inspection_status", "idle")
     both_ready = ref_record is not None and insp_record is not None
     completed = status == "completed"
@@ -801,14 +994,17 @@ def _render_sidebar(
             "3. Click **Start Inspection** to run analysis.\n\n"
             "4. Review anomaly metrics and export CSV/JSON reports."
         )
+        st.divider()
+        st.caption("Supports **Light** & **Dark** themes via `⋮ → Settings → Theme`.")
 
 
 def _render_header(
     ref_record: Optional[UploadedImageRecord],
     insp_record: Optional[UploadedImageRecord],
+    mode: str = "Image Upload Inspection",
 ) -> None:
     """Render styled application hero header and live status badge."""
-    pill_class, pill_text = _get_header_badge_info(ref_record, insp_record)
+    pill_class, pill_text = _get_header_badge_info(ref_record, insp_record, mode=mode)
     st.markdown(
         f"""
         <div class="sr-hero">
@@ -892,10 +1088,7 @@ def _render_single_preview(
     with st.container(border=True):
         st.markdown(f"#### {title}")
         if record is None:
-            st.markdown(
-                f'<div class="sr-empty-box">{html.escape(empty_message)}</div>',
-                unsafe_allow_html=True,
-            )
+            _render_empty_state(empty_message, icon="image")
             return
 
         _render_file_meta_chips(record)
@@ -1483,6 +1676,459 @@ def _render_report_download_section(
             st.caption(f"File: `{reports.json_filename}`")
 
 
+def _stop_live_monitor() -> None:
+    """Stop and clear any active live camera monitor cleanly."""
+    monitor = st.session_state.get("live_monitor")
+    if monitor is not None:
+        try:
+            monitor.stop()
+        except Exception:
+            pass
+    st.session_state["live_monitor"] = None
+
+
+def _render_live_monitor_body(monitor: Any) -> None:
+    """Render live camera feed, baseline preview, KPIs, visuals, and report export."""
+    state = monitor.get_state()
+
+    if state.stream_error:
+        st.error(f"Camera stream error: {state.stream_error}")
+
+    _render_section_heading("live-feeds", "STEP 02", "Live Stream & Reference Baseline")
+    col_live, col_ref = st.columns(2, gap="medium")
+
+    with col_live:
+        with st.container(border=True):
+            st.markdown("#### Live Camera Feed")
+            if state.latest_preview_bgr is not None:
+                st.markdown(
+                    f'<div class="sr-meta-row">'
+                    f'<span class="sr-meta-chip"><strong>Status:</strong> {"Active" if state.is_running else "Stopped"}</span>'
+                    f'<span class="sr-meta-chip"><strong>FPS:</strong> {state.fps:.1f}</span>'
+                    f'<span class="sr-meta-chip"><strong>Frame:</strong> #{state.frame_index}</span>'
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                live_rgb = prepare_display_image(state.latest_preview_bgr, is_bgr=True)
+                if live_rgb is not None:
+                    st.image(live_rgb, caption="Live Rack Camera", use_container_width=True)
+            else:
+                msg = (
+                    "Warming up camera feed..."
+                    if state.is_running
+                    else "Click Start Automatic Monitoring to begin live video monitoring."
+                )
+                _render_empty_state(msg, icon="camera")
+
+    with col_ref:
+        with st.container(border=True):
+            st.markdown("#### Reference Baseline")
+            if state.reference_bgr is not None:
+                rh, rw = state.reference_bgr.shape[:2]
+                src_label = state.baseline_source or "Baseline"
+                st.markdown(
+                    f'<div class="sr-meta-row">'
+                    f'<span class="sr-meta-chip"><strong>Source:</strong> {html.escape(src_label)}</span>'
+                    f'<span class="sr-meta-chip"><strong>Size:</strong> {rw} &times; {rh} px</span>'
+                    f'<span class="sr-meta-chip"><strong>Captured (UTC):</strong> {html.escape(state.reference_captured_utc or "N/A")}</span>'
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                if state.baseline_warning:
+                    st.warning(state.baseline_warning)
+                ref_rgb = prepare_display_image(state.reference_bgr, is_bgr=True)
+                if ref_rgb is not None:
+                    st.image(ref_rgb, caption="Normal Condition Baseline", use_container_width=True)
+            else:
+                empty_ref_msg = (
+                    "Warming up camera auto-exposure — baseline will be captured automatically in ~1–2s..."
+                    if state.is_warming_up
+                    else "No baseline set. Click Start Automatic Monitoring (auto-captures baseline) or upload a reference image."
+                )
+                _render_empty_state(empty_ref_msg, icon="baseline")
+
+    st.markdown("")
+    _render_section_heading("live-results", "STEP 03", "Automated Live Analysis")
+    snap = state.latest_snapshot
+
+    if snap is None:
+        with st.container(border=True):
+            if not state.is_running:
+                st.info("Click **Start Automatic Monitoring** to open the camera, capture a baseline, and begin continuous inspection.")
+            elif state.is_warming_up:
+                st.info("Camera active — warming up auto-exposure and automatically capturing Reference Baseline...")
+            elif state.reference_bgr is None:
+                st.info("Camera is active — click **Re-Capture Baseline** (or upload a baseline) to begin checks.")
+            else:
+                st.info("Baseline set — running first automatic inspection pass...")
+        return
+
+    if snap.error or not snap.result or not snap.result.get("success", False):
+        with st.container(border=True):
+            st.error(f"Live Inspection ({snap.effective_status}): {snap.error or 'Unsuccessful'}")
+            st.caption(f"Last check: `{snap.timestamp_utc}` | Frame #{snap.frame_index} | Latency: `{snap.latency_ms:.0f} ms`")
+        return
+
+    parsed = parse_detection_result(snap.result)
+    formatted = format_anomaly_metrics(parsed)
+
+    c1, c2, c3, c4, c5 = st.columns(5, gap="medium")
+    with c1:
+        with st.container(border=True):
+            st.metric("Anomaly Score", formatted["anomaly_score"])
+    with c2:
+        with st.container(border=True):
+            st.metric("SSIM Score", formatted["ssim_score"])
+    with c3:
+        with st.container(border=True):
+            st.metric("Suspicious Regions", formatted["suspicious_regions"])
+    with c4:
+        with st.container(border=True):
+            st.metric("Inspection Status", formatted["final_status"])
+    with c5:
+        with st.container(border=True):
+            st.metric("Check Latency", f"{snap.latency_ms:.0f} ms")
+
+    if snap.confirmed_alert:
+        st.error(f"**CONFIRMED ALERT:** {snap.alert_message}")
+    elif snap.alert_message:
+        st.warning(snap.alert_message)
+    else:
+        st.success(f"**Status — {formatted['final_status']}:** {formatted['status_description']} (ID: `{snap.inspection_id}`)")
+
+    if parsed.bounding_boxes:
+        with st.expander(f"Localized Suspicious Regions ({len(parsed.bounding_boxes)})", expanded=False):
+            st.dataframe(parsed.bounding_boxes, use_container_width=True, hide_index=True)
+
+    r1_c1, r1_c2 = st.columns(2, gap="medium")
+    with r1_c1:
+        _render_visualization_card(
+            "Highlighted Live Frame",
+            "Live inspection frame with bounding boxes",
+            parsed.highlighted_image,
+            is_bgr=True,
+        )
+    with r1_c2:
+        _render_visualization_card(
+            "Live Anomaly Heatmap",
+            "Combined SSIM + pixel difference heatmap",
+            parsed.anomaly_heatmap,
+            is_bgr=True,
+        )
+
+    r2_c1, r2_c2 = st.columns(2, gap="medium")
+    with r2_c1:
+        _render_visualization_card(
+            "Difference Image",
+            "Grayscale pixel-level absolute difference",
+            parsed.difference_image,
+            is_bgr=False,
+        )
+    with r2_c2:
+        _render_visualization_card(
+            "Binary Anomaly Mask",
+            "Cleaned binary mask of suspicious changes",
+            parsed.anomaly_mask,
+            is_bgr=False,
+        )
+
+    st.markdown("")
+    _render_section_heading("live-export", "STEP 04", "Live Reports & Auto-Saved Alerts")
+    with st.container(border=True):
+        live_meta = {
+            "inspection_id": snap.inspection_id,
+            "timestamp": snap.timestamp_utc,
+            "reference_filename": "live_reference_baseline.png",
+            "inspection_filename": f"live_frame_{snap.frame_index}.png",
+        }
+        reports, rep_err = prepare_download_reports(
+            raw_result=snap.result,
+            metadata=live_meta,
+            ref_record=None,
+            insp_record=None,
+        )
+        if rep_err or reports is None:
+            st.warning(f"Report preparation unavailable: {rep_err}")
+        else:
+            col_csv, col_json = st.columns(2, gap="medium")
+            with col_csv:
+                st.download_button(
+                    label="Download Live CSV Report",
+                    data=reports.csv_bytes,
+                    file_name=reports.csv_filename,
+                    mime="text/csv",
+                    type="primary",
+                    use_container_width=True,
+                    key="live_download_csv",
+                )
+            with col_json:
+                st.download_button(
+                    label="Download Live JSON Report",
+                    data=reports.json_bytes,
+                    file_name=reports.json_filename,
+                    mime="application/json",
+                    use_container_width=True,
+                    key="live_download_json",
+                )
+
+        if state.saved_alerts_history:
+            st.markdown("##### Auto-Saved Alert History (`output/`)")
+            alert_rows = [
+                {
+                    "Inspection ID": a.inspection_id,
+                    "Timestamp (UTC)": a.timestamp_utc,
+                    "Status": a.status,
+                    "Anomaly Score": f"{a.anomaly_score:.2f}",
+                    "CSV Report": a.csv_path,
+                    "JSON Report": a.json_path,
+                }
+                for a in state.saved_alerts_history
+            ]
+            st.dataframe(alert_rows, use_container_width=True, hide_index=True)
+
+
+def _render_live_camera_mode() -> None:
+    """Render Live Camera Monitoring controls and lag-free auto-refreshing viewport."""
+    from modules.live_camera import (
+        LiveCameraConfig,
+        LiveCameraError,
+        LiveInspectionMonitor,
+        parse_camera_source,
+    )
+
+    default_baseline_path = Path("dataset") / "normal" / "live_baseline.png"
+
+    _render_section_heading("live-controls", "STEP 01", "Automatic Camera Setup & Controls")
+    monitor: Optional[LiveInspectionMonitor] = st.session_state.get("live_monitor")
+    is_running = bool(monitor is not None and monitor.is_running)
+
+    with st.container(border=True):
+        c_src, c_val, c_int, c_conf = st.columns([1.3, 1.5, 1.1, 1.1], gap="medium")
+        with c_src:
+            src_type = st.selectbox(
+                "Camera Type",
+                options=["Laptop / USB Webcam", "IP / RTSP Stream URL"],
+                disabled=is_running,
+                key="live_src_type",
+            )
+        with c_val:
+            if src_type == "Laptop / USB Webcam":
+                raw_source = str(
+                    st.selectbox(
+                        "Webcam Index",
+                        options=[0, 1, 2],
+                        index=0,
+                        disabled=is_running,
+                        key="live_webcam_idx",
+                    )
+                )
+            else:
+                raw_source = st.text_input(
+                    "Stream URL (RTSP / HTTP)",
+                    value="rtsp://",
+                    disabled=is_running,
+                    key="live_rtsp_url",
+                )
+        with c_int:
+            interval_sec = st.slider(
+                "Check Interval (sec)",
+                min_value=1.0,
+                max_value=10.0,
+                value=2.5,
+                step=0.5,
+                key="live_interval_sec",
+            )
+        with c_conf:
+            confirm_frames = st.slider(
+                "Confirm Frames",
+                min_value=1,
+                max_value=5,
+                value=2,
+                step=1,
+                help="Consecutive anomaly checks required before triggering a confirmed alert.",
+                key="live_confirm_frames",
+            )
+
+        a1, a2, a3 = st.columns(3, gap="medium")
+        with a1:
+            auto_capture = st.toggle(
+                "Auto-Capture Baseline on Start",
+                value=True,
+                help="Automatically captures a warm-up-adjusted reference frame when monitoring starts.",
+                key="live_auto_capture",
+            )
+        with a2:
+            auto_save_alerts = st.toggle(
+                "Auto-Save Alert Reports (output/)",
+                value=True,
+                help="Automatically exports CSV, JSON, and highlighted PNG when an alert is confirmed.",
+                key="live_auto_save_alerts",
+            )
+        with a3:
+            use_saved_baseline = st.toggle(
+                "Load Saved Baseline if Available",
+                value=False,
+                disabled=is_running,
+                help=f"Loads `{default_baseline_path}` on start instead of auto-capturing.",
+                key="live_use_saved_baseline",
+            )
+
+        if monitor is not None:
+            monitor.update_schedule_config(
+                inspection_interval_sec=float(interval_sec),
+                confirmation_frames=int(confirm_frames),
+                auto_capture_baseline=bool(auto_capture),
+                auto_save_alert_reports=bool(auto_save_alerts),
+            )
+
+        b1, b2, b3, b4 = st.columns(4, gap="medium")
+        with b1:
+            start_clicked = st.button(
+                "Start Automatic Monitoring",
+                type="primary",
+                disabled=is_running,
+                use_container_width=True,
+                key="live_start_btn",
+            )
+        with b2:
+            stop_clicked = st.button(
+                "Stop Monitoring",
+                disabled=not is_running,
+                use_container_width=True,
+                key="live_stop_btn",
+            )
+        with b3:
+            capture_ref_clicked = st.button(
+                "Re-Capture Baseline",
+                disabled=not is_running,
+                use_container_width=True,
+                key="live_capture_ref_btn",
+            )
+        with b4:
+            save_ref_clicked = st.button(
+                "Save Baseline to Disk",
+                disabled=(monitor is None or monitor.get_state().reference_bgr is None),
+                use_container_width=True,
+                key="live_save_ref_btn",
+            )
+
+        with st.expander("Optional: Upload or Clear Reference Baseline", expanded=False):
+            ref_upload = st.file_uploader(
+                "Upload Baseline Reference Image",
+                type=["png", "jpg", "jpeg"],
+                key="live_ref_uploader",
+            )
+            if ref_upload is not None:
+                sig = (getattr(ref_upload, "file_id", None), ref_upload.name, ref_upload.size)
+                if st.session_state.get("live_reference_upload_sig") != sig:
+                    try:
+                        rec = validate_uploaded_image(ref_upload.getvalue(), ref_upload.name)
+                        pil_img = load_preview_image(rec)
+                        rgb_arr = np.array(pil_img.convert("RGB"))
+                        bgr_arr = rgb_arr[:, :, [2, 1, 0]].copy()
+                        if monitor is None:
+                            parsed_src = parse_camera_source(raw_source)
+                            monitor = LiveInspectionMonitor(
+                                LiveCameraConfig(
+                                    source=parsed_src,
+                                    inspection_interval_sec=float(interval_sec),
+                                    confirmation_frames=int(confirm_frames),
+                                    auto_capture_baseline=bool(auto_capture),
+                                    baseline_save_path=default_baseline_path,
+                                    auto_load_saved_baseline=bool(use_saved_baseline),
+                                    auto_save_alert_reports=bool(auto_save_alerts),
+                                )
+                            )
+                            st.session_state["live_monitor"] = monitor
+                        monitor.set_reference_frame(bgr_arr, baseline_source="Uploaded")
+                        st.session_state["live_reference_upload_sig"] = sig
+                        st.success(f"Uploaded baseline `{rec.filename}` set for live comparison.")
+                    except Exception as exc:
+                        st.error(f"Invalid baseline image: {exc}")
+
+            if st.button(
+                "Clear Current Baseline",
+                disabled=(monitor is None),
+                key="live_clear_ref_btn",
+            ):
+                if monitor is not None:
+                    monitor.clear_reference_frame()
+                    st.session_state["live_reference_upload_sig"] = None
+                    st.info("Reference baseline cleared.")
+
+    if start_clicked:
+        st.session_state["live_camera_error"] = None
+        try:
+            parsed_src = parse_camera_source(raw_source)
+            existing_ref = None
+            existing_src = None
+            if monitor is not None:
+                cur_state = monitor.get_state()
+                existing_ref = cur_state.reference_bgr
+                existing_src = cur_state.baseline_source
+                monitor.stop()
+            new_cfg = LiveCameraConfig(
+                source=parsed_src,
+                inspection_interval_sec=float(interval_sec),
+                confirmation_frames=int(confirm_frames),
+                auto_capture_baseline=bool(auto_capture),
+                baseline_save_path=default_baseline_path,
+                auto_load_saved_baseline=bool(use_saved_baseline),
+                auto_save_alert_reports=bool(auto_save_alerts),
+            )
+            monitor = LiveInspectionMonitor(new_cfg)
+            if existing_ref is not None and not use_saved_baseline:
+                monitor.set_reference_frame(
+                    existing_ref, baseline_source=existing_src or "Manual Capture"
+                )
+            monitor.start()
+            st.session_state["live_monitor"] = monitor
+            st.rerun()
+        except LiveCameraError as exc:
+            st.session_state["live_camera_error"] = str(exc)
+        except Exception as exc:
+            st.session_state["live_camera_error"] = f"Failed to start live camera: {exc}"
+
+    if stop_clicked and monitor is not None:
+        monitor.stop()
+        st.rerun()
+
+    if capture_ref_clicked and monitor is not None:
+        try:
+            monitor.capture_reference_from_stream(baseline_source="Manual Capture")
+            st.success("Reference baseline re-captured from live camera.")
+        except LiveCameraError as exc:
+            st.warning(str(exc))
+
+    if save_ref_clicked and monitor is not None:
+        try:
+            saved_to = monitor.save_reference_baseline(default_baseline_path)
+            st.success(f"Baseline saved to `{saved_to}`.")
+        except LiveCameraError as exc:
+            st.warning(str(exc))
+
+    if st.session_state.get("live_camera_error"):
+        st.error(st.session_state["live_camera_error"])
+
+    if monitor is None:
+        with st.container(border=True):
+            _render_empty_state(
+                "Select a webcam or stream source above and click Start Automatic Monitoring — "
+                "the camera will warm up, capture a baseline automatically, and monitor continuously.",
+                icon="camera",
+            )
+        return
+
+    if monitor.is_running:
+        @st.fragment(run_every=0.35)
+        def _live_viewport_fragment() -> None:
+            _render_live_monitor_body(monitor)
+
+        _live_viewport_fragment()
+    else:
+        _render_live_monitor_body(monitor)
+
+
 def main() -> None:
     """Entry point for the ServerRack Vision AI dashboard."""
     _configure_page()
@@ -1490,26 +2136,42 @@ def main() -> None:
 
     header_slot = st.empty()
 
-    ref_record, insp_record = _render_upload_section()
-    st.markdown("")
-    _render_preview_section(ref_record, insp_record)
-    st.markdown("")
-    inspection_triggered = _render_inspection_controls(ref_record, insp_record)
-    if inspection_triggered:
-        _execute_inspection_flow(ref_record, insp_record)
-
-    with header_slot:
-        _render_header(ref_record, insp_record)
-    _render_sidebar(ref_record, insp_record)
-
-    st.markdown("")
-    _render_processing_status_section(
-        ready_for_inspection=(ref_record is not None and insp_record is not None),
+    mode = st.segmented_control(
+        "Inspection Mode",
+        options=["Image Upload Inspection", "Live Camera Monitoring"],
+        selection_mode="single",
+        required=True,
+        key="dashboard_mode",
+        label_visibility="collapsed",
     )
-    st.markdown("")
-    _render_analysis_results_section(ref_record, insp_record)
-    st.markdown("")
-    _render_report_download_section(ref_record, insp_record)
+
+    if mode != "Live Camera Monitoring":
+        _stop_live_monitor()
+        ref_record, insp_record = _render_upload_section()
+        st.markdown("")
+        _render_preview_section(ref_record, insp_record)
+        st.markdown("")
+        inspection_triggered = _render_inspection_controls(ref_record, insp_record)
+        if inspection_triggered:
+            _execute_inspection_flow(ref_record, insp_record)
+
+        with header_slot:
+            _render_header(ref_record, insp_record, mode=mode)
+        _render_sidebar(ref_record, insp_record, mode=mode)
+
+        st.markdown("")
+        _render_processing_status_section(
+            ready_for_inspection=(ref_record is not None and insp_record is not None),
+        )
+        st.markdown("")
+        _render_analysis_results_section(ref_record, insp_record)
+        st.markdown("")
+        _render_report_download_section(ref_record, insp_record)
+    else:
+        with header_slot:
+            _render_header(None, None, mode=mode)
+        _render_sidebar(None, None, mode=mode)
+        _render_live_camera_mode()
 
 
 if __name__ == "__main__":
